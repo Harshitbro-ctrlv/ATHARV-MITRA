@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "ATHARV-MITRA",
+    "slug": "atharv-mitra",
+    "scheme": "atharvmitra",
+    "plugins": ["expo-router"],
+    "platforms": ["android", "ios"]
+  }
+}

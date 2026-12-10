@@ -1,0 +1,9 @@
+# Development log
+
+The baseline was README-only at 20c42ec. The architecture and API plan precede implementation. The workspace now includes shared validation and client code, modular Express accounts, React/Vite web, Expo Router mobile, strict TypeScript, formatting, lint and CI checks.
+
+The web account flow uses real MongoDB and opaque one-use refresh cookies. Server tests cover invalid registration, duplicate email, incorrect passwords, profile updates, role denial, concurrent refresh and logout revocation. Chromium exercised registration, reload persistence and logout at mobile width. Expo exported Android and iOS bundles; native device testing remains open.
+
+PDF extraction, deterministic overlapping page chunks, an embedding/index interface and exact-quote citation checks form the first ingestion components. Approved corpus ingestion, a persistent vector adapter, LLM generation, conversation history, medical-safety evaluation, media services, recovery email, native authentication and admin document management remain open. Do not enable generated wellness answers until reviewed bilingual safety and faithfulness tests pass.
+
+The library now imports authorized PDFs into MongoDB through an operator CLI. Extraction groups 16 physical pages per process and checks every page boundary. Keyword search runs through the authenticated API and web UI. A 2,428-page synthetic edition was imported in an isolated database, and mobile-width Chromium retrieved the unique final-page marker with its correct citation and exercised empty results. Production corpus publication and semantic retrieval are pending.
