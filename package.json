@@ -12,7 +12,7 @@
     "build": "pnpm --filter @atharv/web build",
     "lint": "eslint .",
     "format:check": "prettier --check .",
-    "build:vercel": "pnpm build && node scripts/build-vercel.mjs"
+    "build:vercel": "node apps/web/node_modules/vite/bin/vite.js build apps/web && node scripts/build-vercel.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
