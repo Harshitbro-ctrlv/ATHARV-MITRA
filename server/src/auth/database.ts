@@ -3,6 +3,9 @@ export interface User {
   name: string;
   email: string;
   passwordHash: string;
+  reset?: { hash: string; expiresAt: Date };
+  passwordVersion?: number;
+  deletionRequestedAt?: Date;
   role: "user" | "admin";
   preferredLanguage: "en" | "hi";
   createdAt: Date;
@@ -10,6 +13,7 @@ export interface User {
 export interface Session {
   userId: ObjectId;
   refreshHash: string;
+  passwordVersion?: number;
   expiresAt: Date;
 }
 export async function openDatabase(uri: string) {
@@ -20,6 +24,12 @@ export async function openDatabase(uri: string) {
     const users = db.collection<User>("users"),
       sessions = db.collection<Session>("sessions");
     await Promise.all([
+      db
+        .collection("conversations")
+        .createIndex({ userId: 1, updatedAt: -1, _id: -1 }),
+      db
+        .collection("bookmarks")
+        .createIndex({ userId: 1, passageId: 1 }, { unique: true }),
       users.createIndex({ email: 1 }, { unique: true }),
       sessions.createIndex({ refreshHash: 1 }, { unique: true }),
       sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

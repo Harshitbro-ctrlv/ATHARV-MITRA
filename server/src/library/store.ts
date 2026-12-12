@@ -2,10 +2,16 @@ import type { Db } from "mongodb";
 import { extractPdf } from "../rag/pdf";
 import type { Edition, Passage } from "../rag/passages";
 
+export const approvedSource = {
+  status: "ready" as const,
+  rights: /\S/,
+  contentHash: /\S/,
+};
+
 interface Source extends Edition {
   _id: string;
   rights: string;
-  status: "processing" | "ready" | "review";
+  status: "processing" | "ready" | "review" | "retired" | "failed";
   pages?: number;
   reviewPages?: number[];
 }
@@ -30,52 +36,85 @@ export async function importSource(
   );
   let pages = 0;
   const reviewPages: number[] = [];
-  for await (const part of extractPdf(file, source)) {
-    if (part.page === 1) {
-      // Edition identifiers are immutable. A duplicate key rejects a conflicting revision.
-      await sources.updateOne(
-        {
-          _id: source.id,
-          contentHash: part.edition.contentHash,
-          title: source.title,
-          language: source.language,
-          rights,
-        },
-        { $setOnInsert: { ...part.edition, status: "processing" } },
-        { upsert: true },
-      );
-      const existing = await sources.findOne({
-        _id: source.id,
-        status: "ready",
-      });
-      if (existing) return existing;
-    }
-    if (part.passages.length) {
-      await passages.bulkWrite(
-        part.passages.map((p) => ({
-          updateOne: {
-            filter: { _id: p.id },
-            update: { $setOnInsert: p },
-            upsert: true,
+  let claimed = false;
+  try {
+    for await (const part of extractPdf(file, source)) {
+      if (part.page === 1) {
+        // Edition identifiers are immutable. A duplicate key rejects a conflicting revision.
+        await sources.updateOne(
+          {
+            _id: source.id,
+            contentHash: part.edition.contentHash,
+            status: { $ne: "retired" },
+            title: source.title,
+            language: source.language,
+            rights,
           },
-        })),
-      );
-    } else reviewPages.push(part.page);
-    pages = part.page;
-  }
-  return sources.findOneAndUpdate(
-    { _id: source.id },
-    {
-      $set: {
-        pages,
-        reviewPages,
-        status: reviewPages.length ? "review" : "ready",
+          { $setOnInsert: { ...part.edition, status: "processing" } },
+          { upsert: true },
+        );
+        claimed = true;
+        const existing = await sources.findOne({
+          _id: source.id,
+          $or: [
+            { status: "ready" },
+            { status: "review", "reviewPages.0": { $exists: true } },
+          ],
+        });
+        if (existing) return existing;
+      }
+      if (part.passages.length) {
+        await passages.bulkWrite(
+          part.passages.map((p, ordinal) => ({
+            updateOne: {
+              filter: { _id: p.id },
+              update: { $setOnInsert: { ...p, ordinal } },
+              upsert: true,
+            },
+          })),
+        );
+      }
+      if (part.status === "ocr-review" || !part.passages.length)
+        reviewPages.push(part.page);
+      pages = part.page;
+    }
+    return await sources.findOneAndUpdate(
+      { _id: source.id, status: { $ne: "retired" } },
+      {
+        $set: {
+          pages,
+          reviewPages,
+          status: reviewPages.length ? "review" : "ready",
+        },
       },
-    },
-    { returnDocument: "after" },
-  );
+      { returnDocument: "after" },
+    );
+  } catch (error) {
+    if (claimed)
+      await sources.updateOne(
+        { _id: source.id, status: "processing" },
+        { $set: { status: "failed" } },
+      );
+    throw error;
+  } finally {
+    // A concurrent retirement can run while Poppler is extracting a later page.
+    if (
+      claimed &&
+      (await sources.findOne(
+        { _id: source.id, status: "retired" },
+        { projection: { _id: 1 } },
+      ))
+    )
+      await passages.deleteMany({ editionId: source.id });
+  }
 }
 export async function searchLibrary(db: Db, q: string) {
+  if (
+    !(await db
+      .collection("sourceDocuments")
+      .findOne(approvedSource, { projection: { _id: 1 } }))
+  )
+    return [];
   return db
     .collection("libraryPassages")
     .aggregate<Passage>(
@@ -89,7 +128,7 @@ export async function searchLibrary(db: Db, q: string) {
             as: "source",
           },
         },
-        { $match: { "source.status": "ready" } },
+        { $match: { source: { $elemMatch: approvedSource } } },
         { $sort: { score: { $meta: "textScore" }, _id: 1 } },
         { $limit: 20 },
         {

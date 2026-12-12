@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createApp } from "./app";
 import { openDatabase } from "./auth/database";
@@ -89,6 +89,76 @@ test(
       (await fetch(url + "/admin/system-health", { headers })).status,
       403,
     );
+    const database = db.client.db();
+    await database
+      .collection<{
+        _id: string;
+        status: string;
+        rights?: string;
+        contentHash?: string;
+      }>("sourceDocuments")
+      .insertOne({
+        _id: "study",
+        status: "ready",
+        rights: "Self-authored",
+        contentHash: "fixture-hash",
+      });
+    await database
+      .collection<{
+        _id: string;
+        id: string;
+        editionId: string;
+        title: string;
+        language: string;
+        page: number;
+        text: string;
+      }>("libraryPassages")
+      .insertOne({
+        _id: "passage",
+        id: "passage",
+        editionId: "study",
+        title: "Study",
+        language: "en",
+        page: 7,
+        text: "Synthetic passage.",
+      });
+    const save = () =>
+      fetch(url + "/library/bookmarks", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ passageId: "passage" }),
+      });
+    assert.equal((await save()).status, 200);
+    assert.equal((await save()).status, 200);
+    const saved = async () =>
+      (await (await fetch(url + "/library/bookmarks", { headers })).json())
+        .data;
+    assert.equal((await saved()).length, 1);
+    await database
+      .collection<{
+        _id: string;
+        status: string;
+        rights?: string;
+        contentHash?: string;
+      }>("sourceDocuments")
+      .updateOne({ _id: "study" }, { $set: { status: "retired" } });
+    assert.deepEqual(await saved(), []);
+    const mobile = await post("/auth/mobile/login", credentials);
+    assert.equal(mobile.headers.has("set-cookie"), false);
+    const tokens = (await mobile.json()).data;
+    const mobileRefresh = await post("/auth/mobile/refresh", {
+      refreshToken: tokens.refreshToken,
+    });
+    assert.equal(mobileRefresh.status, 200);
+    const nextMobile = (await mobileRefresh.json()).data;
+    assert.equal(
+      (
+        await post("/auth/mobile/refresh", {
+          refreshToken: tokens.refreshToken,
+        })
+      ).status,
+      401,
+    );
     const rotations = await Promise.all([
       post("/auth/refresh", {}, cookie),
       post("/auth/refresh", {}, cookie),
@@ -106,5 +176,39 @@ test(
       200,
     );
     assert.equal((await fetch(url + "/users/me", { headers })).status, 401);
+    const token = randomBytes(32).toString("base64url");
+    await db.users.updateOne(
+      { email: credentials.email },
+      {
+        $set: {
+          reset: {
+            hash: createHash("sha256").update(token).digest("hex"),
+            expiresAt: new Date(Date.now() + 60000),
+          },
+        },
+      },
+    );
+    const password = "another-long-passphrase";
+    assert.equal(
+      (await post("/auth/reset-password", { token, password })).status,
+      200,
+    );
+    assert.equal(
+      (await post("/auth/reset-password", { token, password })).status,
+      400,
+    );
+    assert.equal(
+      (
+        await post("/auth/mobile/refresh", {
+          refreshToken: nextMobile.refreshToken,
+        })
+      ).status,
+      401,
+    );
+    assert.equal((await post("/auth/login", credentials)).status, 401);
+    assert.equal(
+      (await post("/auth/login", { ...credentials, password })).status,
+      200,
+    );
   },
 );

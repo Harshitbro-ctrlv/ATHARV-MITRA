@@ -1,3 +1,6 @@
+import { chatRoutes } from "./chat/routes";
+import { adminRoutes } from "./admin/routes";
+import { mediaRoutes } from "./media/routes";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -25,11 +28,25 @@ export function createApp(
       }),
     );
   });
-  if (accounts)
+  if (accounts) {
     app.use("/api/v1", accountRoutes(accounts.db, accounts.key, webOrigin));
-  else
+    app.use("/api/v1", chatRoutes(accounts.db), mediaRoutes());
+    app.use("/api/v1/admin", adminRoutes(accounts.db));
+  } else
     app.use(
-      ["/api/v1/auth", "/api/v1/users", "/api/v1/admin", "/api/v1/library"],
+      [
+        "auth",
+        "users",
+        "admin",
+        "library",
+        "chat",
+        "conversations",
+        "feedback",
+        "voice",
+        "vision",
+        "media",
+        "rag",
+      ].map((group) => "/api/v1/" + group),
       (_req, res) =>
         fail(
           res,

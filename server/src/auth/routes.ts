@@ -1,3 +1,6 @@
+import { evidenceHealth, searchEvidence } from "../rag/evidence";
+import { recoveryRoutes } from "./recovery";
+import { libraryRoutes } from "../library/routes";
 import { searchLibrary } from "../library/store";
 import { libraryQuerySchema } from "@atharv/contracts";
 import { Router, type Response } from "express";
@@ -90,7 +93,8 @@ export function accountRoutes(
     }
     res.status(201).json({ success: true, data: { name, email } });
   });
-  routes.post("/auth/login", async (req, res) => {
+  routes.use(recoveryRoutes(db, webOrigin));
+  routes.post(["/auth/login", "/auth/mobile/login"], async (req, res) => {
     const input = loginSchema.safeParse(req.body);
     if (!input.success)
       return fail(res, 400, "INVALID_INPUT", "Invalid login fields");
@@ -101,13 +105,19 @@ export function accountRoutes(
       expiresAt = new Date(Date.now() + sessionDuration);
     const session = await db.sessions.insertOne({
       userId: user._id,
+      passwordVersion: user.passwordVersion ?? 0,
       refreshHash: digest(token),
       expiresAt,
     });
-    res.cookie(cookie, token, { ...options, expires: expiresAt }).json({
-      success: true,
-      data: { accessToken: await issue(user._id, session.insertedId) },
-    });
+    const accessToken = await issue(user._id, session.insertedId);
+    if (req.path.includes("/mobile/"))
+      return res.json({
+        success: true,
+        data: { accessToken, refreshToken: token },
+      });
+    res
+      .cookie(cookie, token, { ...options, expires: expiresAt })
+      .json({ success: true, data: { accessToken } });
   });
   function readCookie(header: string | undefined) {
     return (
@@ -118,29 +128,56 @@ export function accountRoutes(
         ?.slice(cookie.length + 1) ?? ""
     );
   }
-  routes.post("/auth/refresh", async (req, res) => {
+  function refreshCredential(req: import("express").Request) {
+    if (req.path.includes("/mobile/"))
+      return typeof req.body?.refreshToken === "string"
+        ? req.body.refreshToken
+        : "";
+    return readCookie(req.headers.cookie);
+  }
+  routes.post(["/auth/refresh", "/auth/mobile/refresh"], async (req, res) => {
     const token = newToken();
     const session = await db.sessions.findOneAndUpdate(
       {
-        refreshHash: digest(readCookie(req.headers.cookie)),
+        refreshHash: digest(refreshCredential(req)),
         expiresAt: { $gt: new Date() },
       },
       { $set: { refreshHash: digest(token) } },
     );
     if (!session) return fail(res, 401, "INVALID_SESSION", "Sign in again");
+    if (req.path.includes("/mobile/"))
+      return res.json({
+        success: true,
+        data: {
+          accessToken: await issue(session.userId, session._id),
+          refreshToken: token,
+        },
+      });
     res.cookie(cookie, token, { ...options, expires: session.expiresAt }).json({
       success: true,
       data: { accessToken: await issue(session.userId, session._id) },
     });
   });
-  routes.post("/auth/logout", async (req, res) => {
+  routes.post(["/auth/logout", "/auth/mobile/logout"], async (req, res) => {
     await db.sessions.deleteOne({
-      refreshHash: digest(readCookie(req.headers.cookie)),
+      refreshHash: digest(refreshCredential(req)),
     });
     res.clearCookie(cookie, options).json({ success: true, data: null });
   });
   routes.use(
-    ["/auth/me", "/users/me", "/admin", "/library"],
+    [
+      "/auth/me",
+      "/users/me",
+      "/admin",
+      "/library",
+      "/chat",
+      "/conversations",
+      "/feedback",
+      "/voice",
+      "/vision",
+      "/media",
+      "/rag",
+    ],
     async (req, res, next) => {
       let ids;
       try {
@@ -162,19 +199,25 @@ export function accountRoutes(
       } catch {
         return fail(res, 401, "INVALID_SESSION", "Sign in again");
       }
-      if (
-        !(await db.sessions.findOne({ ...ids, expiresAt: { $gt: new Date() } }))
-      )
-        return fail(res, 401, "INVALID_SESSION", "Sign in again");
+      const session = await db.sessions.findOne({
+        ...ids,
+        expiresAt: { $gt: new Date() },
+      });
+      if (!session) return fail(res, 401, "INVALID_SESSION", "Sign in again");
       const user = await db.users.findOne(
         { _id: ids.userId },
-        { projection: { passwordHash: 0 } },
+        { projection: { passwordHash: 0, reset: 0 } },
       );
-      if (!user) return fail(res, 401, "INVALID_SESSION", "Sign in again");
+      if (
+        !user ||
+        (session.passwordVersion ?? 0) !== (user.passwordVersion ?? 0)
+      )
+        return fail(res, 401, "INVALID_SESSION", "Sign in again");
       res.locals.user = user;
       next();
     },
   );
+  routes.use("/library", libraryRoutes(db.client.db()));
   routes.get("/library/search", async (req, res) => {
     const q = libraryQuerySchema.safeParse(req.query.q);
     if (!q.success)
@@ -198,9 +241,45 @@ export function accountRoutes(
     const user = await db.users.findOneAndUpdate(
       { _id: res.locals.user._id },
       { $set: profile.data },
-      { returnDocument: "after", projection: { passwordHash: 0 } },
+      { returnDocument: "after", projection: { passwordHash: 0, reset: 0 } },
     );
     res.json({ success: true, data: user });
+  });
+  routes.delete("/users/me", async (req, res) => {
+    const user = await db.users.findOne({ _id: res.locals.user._id });
+    if (
+      !user ||
+      typeof req.body?.password !== "string" ||
+      !(await compare(req.body.password, user.passwordHash))
+    )
+      return fail(
+        res,
+        403,
+        "CONFIRM_PASSWORD",
+        "Confirm your current password",
+      );
+    await db.users.updateOne(
+      { _id: user._id },
+      { $set: { deletionRequestedAt: new Date() } },
+    );
+    return res.status(202).json({ success: true, data: null });
+  });
+  routes.use("/rag", (_req, res, next) => {
+    if (res.locals.user.role !== "admin")
+      return fail(res, 403, "FORBIDDEN", "Administrator access required");
+    next();
+  });
+  routes.get("/rag/health", async (_req, res) =>
+    res.json({ success: true, data: await evidenceHealth(db.client.db()) }),
+  );
+  routes.post("/rag/retrieve", async (req, res) => {
+    const query = libraryQuerySchema.safeParse(req.body?.query);
+    if (!query.success)
+      return fail(res, 400, "INVALID_INPUT", "Enter a valid retrieval query");
+    res.json({
+      success: true,
+      data: await searchEvidence(db.client.db(), query.data),
+    });
   });
   routes.get("/admin/system-health", async (_req, res) => {
     if (res.locals.user.role !== "admin")

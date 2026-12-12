@@ -1,0 +1,126 @@
+.media-workspace {
+  max-width: 54rem;
+  color: var(--ink);
+}
+.media-workspace .media-toolbar,
+.media-actions,
+.media-playback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+.media-workspace .media-toolbar {
+  justify-content: space-between;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.media-workspace .media-tabs {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+.media-workspace button {
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+.media-workspace .media-tabs button {
+  border: 0;
+  border-radius: 0;
+}
+.media-workspace .media-tabs button[aria-pressed="true"],
+.media-workspace button.media-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+.media-workspace label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.media-workspace .media-toolbar label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.media-workspace select,
+.media-workspace textarea,
+.media-workspace input[type="file"] {
+  color: inherit;
+  font: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  padding: 0.45rem 0.6rem;
+}
+.media-workspace textarea {
+  width: 100%;
+  resize: vertical;
+}
+.media-workspace .media-tool {
+  display: grid;
+  gap: 0.85rem;
+  padding-block: 1.3rem;
+}
+.media-tool > h3,
+.media-tool > p,
+.media-result h4 {
+  margin: 0;
+}
+.media-tool > h3 {
+  font: 500 1.5rem var(--serif);
+}
+.media-tool > button,
+.media-result > button {
+  justify-self: start;
+}
+.media-tool .media-preview {
+  max-width: 100%;
+  width: auto;
+  max-height: 16rem;
+  border-radius: 0.4rem;
+  object-fit: contain;
+}
+.media-workspace .media-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.94rem;
+  font-weight: 400;
+}
+.media-workspace .media-consent input {
+  margin-top: 0.35rem;
+  width: 1.1rem;
+  flex: none;
+}
+.media-workspace .media-notice,
+.media-result {
+  background: var(--tint);
+  padding: 0.75rem 1rem;
+  border-radius: 0.35rem;
+}
+.media-result p {
+  white-space: pre-wrap;
+}
+.media-result cite {
+  display: block;
+  font-weight: 600;
+}
+.media-tool small {
+  color: var(--soft);
+}
+.media-tool p:empty {
+  display: none;
+}
+.media-playback {
+  margin-top: 0.75rem;
+}
+.media-playback audio {
+  max-width: 100%;
+}

@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import { open } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chunkPage, type Edition } from "./passages";
+import { configuredOcr } from "./ocr";
 const run = promisify(execFile);
 export async function* extractPdf(
   file: string,
   source: Omit<Edition, "contentHash">,
+  ocr = configuredOcr(),
 ) {
   const path = resolve(file),
     handle = await open(path, "r");
@@ -50,13 +52,14 @@ export async function* extractPdf(
       throw new Error("PDF page boundaries could not be verified");
     for (const [offset, text] of blocks.entries()) {
       const page = first + offset;
-      const passages = chunkPage(edition, page, text);
+      const needsReview = !text.trim();
+      const candidate =
+        needsReview && ocr ? await ocr.recognize(path, page) : text;
+      const passages = chunkPage(edition, page, candidate);
       yield {
         page,
         edition,
-        status: passages.length
-          ? ("extracted" as const)
-          : ("ocr-review" as const),
+        status: !needsReview ? ("extracted" as const) : ("ocr-review" as const),
         passages,
       };
     }

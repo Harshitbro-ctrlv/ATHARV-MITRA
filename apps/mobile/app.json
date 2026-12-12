@@ -3,7 +3,22 @@
     "name": "ATHARV-MITRA",
     "slug": "atharv-mitra",
     "scheme": "atharvmitra",
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Select an image to discuss with ATHARV-MITRA.",
+          "cameraPermission": "Take a photo for a visual observation.",
+          "microphonePermission": "Record a question for transcription."
+        }
+      ],
+      [
+        "expo-audio",
+        { "microphonePermission": "Record a question for transcription." }
+      ]
+    ],
     "platforms": ["android", "ios"]
   }
 }

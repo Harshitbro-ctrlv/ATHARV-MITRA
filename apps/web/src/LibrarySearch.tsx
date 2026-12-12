@@ -1,49 +1,80 @@
-import { apiBase } from "./api";
 import { useState, type FormEvent } from "react";
 import { searchPassages, type LibraryPassage } from "@atharv/contracts";
-export default function LibrarySearch({ token }: { token: string }) {
-  const [hits, setHits] = useState<LibraryPassage[]>([]),
-    [message, setMessage] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function search(event: FormEvent<HTMLFormElement>) {
+import { apiBase } from "./api";
+import { Passage, type Bookmarks } from "./ReaderPassages";
+import { readerError, type WithSession } from "./readerSession";
+
+export default function LibrarySearch({
+  run,
+  bookmarks,
+}: {
+  run: WithSession;
+  bookmarks: Bookmarks;
+}) {
+  const [hits, setHits] = useState<LibraryPassage[]>([]);
+  const [query, setQuery] = useState("");
+  const [searched, setSearched] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function search(event: FormEvent) {
     event.preventDefault();
-    const q = String(new FormData(event.currentTarget).get("query")).trim();
-    if (!q) return;
+    const q = query.trim();
+    if (!q || busy) return;
     setBusy(true);
+    setError("");
+    setSearched("");
     setHits([]);
-    setMessage("Searching…");
     try {
-      const matches = await searchPassages(apiBase, q, token);
-      setHits(matches);
-      setMessage(
-        matches.length
-          ? "Matching passages"
-          : "No matching passages in published editions.",
-      );
+      setHits(await run((token) => searchPassages(apiBase, q, token)));
+      setSearched(q);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Search unavailable");
+      setError(readerError(e, "Couldn’t search the library. Try again."));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <div>
-      <form onSubmit={search}>
-        <label>
-          Search source passages
-          <input name="query" type="search" maxLength={160} required />
-        </label>
-        <button disabled={busy}>Search</button>
+    <>
+      <h2>Search the library</h2>
+      <p className="rd-intro">
+        Find passages in published editions and follow each reference to its PDF
+        page.
+      </p>
+      <form className="rd-search" onSubmit={search}>
+        <label htmlFor="passage-search">Search source passages</label>
+        <div>
+          <input
+            id="passage-search"
+            type="search"
+            maxLength={160}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Enter a word or phrase"
+            required
+          />
+          <button className="rd-primary" disabled={busy || !query.trim()}>
+            Search
+          </button>
+        </div>
       </form>
-      <p role="status">{message}</p>
+      <p role="status">
+        {busy
+          ? "Searching editions…"
+          : searched &&
+            (hits.length
+              ? hits.length +
+                (hits.length === 1 ? " passage" : " passages") +
+                " matching “" +
+                searched +
+                "”"
+              : "No passages matched “" +
+                searched +
+                "”. Try a shorter phrase or a different term.")}
+      </p>
+      {error && <p role="alert">{error}</p>}
       {hits.map((hit) => (
-        <article key={hit.id}>
-          <h3>
-            {hit.title} · PDF page {hit.page}
-          </h3>
-          <p>{hit.text}</p>
-        </article>
+        <Passage key={hit.id} passage={hit} bookmarks={bookmarks} />
       ))}
-    </div>
+    </>
   );
 }

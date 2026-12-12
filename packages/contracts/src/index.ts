@@ -50,10 +50,23 @@ export const profileSchema = z
   .refine((value) => Object.keys(value).length > 0);
 
 const identitySchema = z.object({ name: z.string(), email: z.email() });
+export const userProfileSchema = identitySchema.extend({
+  role: z.enum(["user", "admin"]),
+  preferredLanguage: z.enum(["en", "hi"]),
+});
+export const emptyResultSchema = z.null();
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 export async function accountRequest<T>(
   base: string,
   path: string,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   schema: z.ZodType<T>,
   body?: unknown,
   accessToken?: string,
@@ -62,22 +75,29 @@ export async function accountRequest<T>(
     "Content-Type": "application/json",
   };
   if (accessToken) headers.Authorization = "Bearer " + accessToken;
-  const response = await fetch(base + path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: "include",
-    signal: AbortSignal.timeout(15000),
-  });
-  const payload: unknown = await response.json();
-  if (!response.ok) {
-    const error = errorSchema.safeParse(payload);
-    throw new Error(
-      error.success ? error.data.error.message : "Account request failed",
-    );
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    const response = await fetch(base + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "include",
+      signal: controller.signal,
+    });
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) {
+      const error = errorSchema.safeParse(payload);
+      throw new ApiError(
+        response.status,
+        error.success ? error.data.error.message : "Account request failed",
+      );
+    }
+    return z.object({ success: z.literal(true), data: schema }).parse(payload)
+      .data;
+  } finally {
+    clearTimeout(timer);
   }
-  return z.object({ success: z.literal(true), data: schema }).parse(payload)
-    .data;
 }
 export const accounts = {
   register: (base: string, input: z.input<typeof registerSchema>) =>
@@ -105,7 +125,14 @@ export const accounts = {
       {},
     ),
   profile: (base: string, token: string) =>
-    accountRequest(base, "/users/me", "GET", identitySchema, undefined, token),
+    accountRequest(
+      base,
+      "/users/me",
+      "GET",
+      userProfileSchema,
+      undefined,
+      token,
+    ),
   logout: (base: string) =>
     accountRequest(base, "/auth/logout", "POST", z.null(), {}),
 };
@@ -130,3 +157,7 @@ export function searchPassages(base: string, q: string, token: string) {
     token,
   );
 }
+
+export * from "./chat";
+export * from "./media";
+export * from "./admin";

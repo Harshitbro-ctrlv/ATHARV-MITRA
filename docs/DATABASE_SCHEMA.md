@@ -16,3 +16,7 @@ Use ObjectId references and UTC creation/update timestamps. Never return passwor
 | auditEvents     | actorId, action, recordId, timestamp                                                                             | actorId + timestamp               |
 
 Use transactions for session rotation. Check expiry during authentication since TTL cleanup is asynchronous. Cascade account deletion through owner-linked records and private objects with a retryable job. Store embeddings outside MongoDB with source ID, revision, page and chunk ID as payload.
+
+## Current storage implementation
+
+Conversations embed capped turns and per-turn feedback. Ownership and optimistic update predicates are checked on every mutation. A turn includes the question, language, answer, evidence snapshots, timestamp and response kind. Current session rotation uses a conditional atomic update to refreshHash. Users hold a short-lived hashed recovery token and password version; successful password reset consumes the token and revokes prior sessions. Bookmarks reference immutable passage IDs and are filtered against currently approved editions. Uploaded media is processed in request memory.

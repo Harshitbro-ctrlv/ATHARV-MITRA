@@ -41,3 +41,13 @@ POST /auth/register accepts {name,email,password} and returns 201 with data {nam
 ### Library search
 
 GET /api/v1/library/search?q=term accepts a Bearer access token and a trimmed query of 1–160 characters. A successful response contains up to 20 passages with id, editionId, title, language, text and the one-based PDF page number. An empty search result is an empty array. Only ready editions participate.
+
+## Reader workspace release
+
+All routes below use /api/v1. GET /conversations lists the current reader’s conversations. POST /chat accepts text, optional conversationId, and en or hi as language. It returns conversationId, messageId, answer, sources and kind. GET, PATCH and DELETE /conversations/:id read, rename and delete an owned thread. POST /feedback takes conversationId, messageId, rating (up or down) and optional feedbackText.
+
+The library supports edition and passage detail, list/search and per-user bookmarks. POST /library/bookmarks takes passageId. DELETE /library/bookmarks/:id removes it. POST /auth/mobile/login, /refresh and /logout under /auth/mobile use rotating refresh credentials for SecureStore. POST /auth/forgot-password takes email and POST /auth/reset-password takes token and password. DELETE /users/me confirms a deletion request using the current password.
+
+GET /media/status reports configured capabilities. POST /vision/analyze and /voice/transcribe take bounded binary uploads, a language query parameter and X-Media-Consent: true. POST /voice/speak accepts text and language and returns audio. Example media processing requires configured OpenAI access.
+
+Admin-only routes include dashboard, analytics, users, feedback, documents, document review, processing and retirement. GET /rag/health checks the index; POST /rag/retrieve takes query. Semantic health probes can incur a provider charge.

@@ -1,0 +1,133 @@
+.adm-panel {
+  color: var(--ink);
+  min-width: 0;
+}
+.adm-panel h2,
+.adm-panel h3,
+.adm-panel p {
+  margin: 0;
+}
+.adm-panel p {
+  margin-block: 0.45rem;
+}
+.adm-title,
+.adm-actions,
+.adm-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.adm-title {
+  justify-content: space-between;
+}
+.adm-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 0.75rem;
+  padding-block: 1rem;
+}
+.adm-metrics dt,
+.adm-detail,
+.adm-list time {
+  color: var(--soft);
+  font-size: 0.88rem;
+}
+.adm-metrics dd {
+  font: 1.8rem var(--serif);
+}
+.adm-tabs {
+  margin-block: 1.4rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.adm-panel .adm-tabs button {
+  color: var(--soft);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.6rem 0.4rem;
+}
+.adm-panel .adm-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+.adm-panel .adm-button {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.45rem 0.8rem;
+  font: inherit;
+}
+.adm-panel button:focus-visible,
+.adm-panel summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.adm-import {
+  background: var(--surface);
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+.adm-import summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.adm-import form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  margin-block: 1rem 0.25rem;
+  gap: 0.75rem;
+  align-items: end;
+}
+.adm-import label {
+  display: grid;
+  font-weight: 600;
+  gap: 0.25rem;
+}
+.adm-import input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: inherit;
+  background: var(--paper);
+}
+.adm-import .adm-check {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+.adm-check input {
+  width: auto;
+}
+.adm-wide {
+  grid-column: 1/-1;
+}
+.adm-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.adm-list > li {
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.adm-list h3 {
+  font-size: 1.35rem;
+}
+.adm-state {
+  font-size: 0.8rem;
+  border-radius: 3px;
+  padding: 0.15rem 0.5rem;
+  background: var(--tint);
+}
+.adm-actions {
+  margin-block: 0.75rem;
+}

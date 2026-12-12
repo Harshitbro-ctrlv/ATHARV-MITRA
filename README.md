@@ -2,7 +2,7 @@
 
 An AI-powered digital knowledge and wellness information system based on the Atharvaveda, under development for web, Android and iOS. Its intended answers cite approved editions and distinguish traditional knowledge from medical advice.
 
-The current application supports web registration, login, session restoration and logout against MongoDB. The Expo app checks the same backend. The source library is awaiting an approved edition. PDF extraction and citation verification are backend modules under test.
+Readers can search approved editions, ask source-grounded questions in English or Hindi, review conversation history, rate responses and bookmark passages. The web workspace includes account preferences, image and voice tools, and role-protected administration. Media and email operations require configured providers. See [deployment settings](docs/DEPLOYMENT.md). The supplied edition remains a bibliographic record pending indexing permission.
 
 ## Development
 

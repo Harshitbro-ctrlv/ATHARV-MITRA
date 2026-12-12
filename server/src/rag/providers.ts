@@ -1,0 +1,339 @@
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
+import { libraryPassageSchema } from "@atharv/contracts";
+import type { Embeddings, Passage, VectorIndex } from "./passages";
+
+export function semanticConfigured(env = process.env) {
+  return Boolean(
+    env.RAG_EMBEDDING_URL ||
+    env.QDRANT_URL ||
+    env.RAG_EMBEDDING_MODEL ||
+    env.RAG_EMBEDDING_DIMENSIONS,
+  );
+}
+
+function serviceUrl(raw: string | undefined, name: string) {
+  if (!raw) throw new Error(`Missing ${name}`);
+  const url = new URL(raw);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    throw new Error(`Invalid ${name}`);
+  return url.href.replace(/\/$/, "");
+}
+
+export function semanticConfig(env = process.env) {
+  const endpoint = serviceUrl(env.RAG_EMBEDDING_URL, "RAG_EMBEDDING_URL");
+  const qdrant = serviceUrl(env.QDRANT_URL, "QDRANT_URL");
+  const model = z.string().trim().min(1).parse(env.RAG_EMBEDDING_MODEL);
+  const dimensions = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(65536)
+    .parse(env.RAG_EMBEDDING_DIMENSIONS);
+  const collection = z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,120}$/)
+    .parse(env.QDRANT_COLLECTION || "atharv_passages");
+  const threshold = z.coerce
+    .number()
+    .min(-1)
+    .max(1)
+    .parse(env.RAG_SCORE_THRESHOLD || "0.65");
+  const tokenPrice = env.RAG_EMBEDDING_USD_PER_MILLION_TOKENS
+    ? z.coerce
+        .number()
+        .nonnegative()
+        .parse(env.RAG_EMBEDDING_USD_PER_MILLION_TOKENS)
+    : null;
+  const profile = digest([1, endpoint, model, dimensions, qdrant, collection]);
+  return {
+    endpoint,
+    model,
+    dimensions,
+    collection,
+    qdrant,
+    threshold,
+    profile,
+    tokenPrice,
+    embeddingKey: env.RAG_EMBEDDING_API_KEY,
+    qdrantKey: env.QDRANT_API_KEY,
+  };
+}
+type Config = ReturnType<typeof semanticConfig>;
+
+function digest(parts: unknown[]) {
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+// Do not surface remote error bodies. They may contain private queries, passages or credentials.
+async function request(
+  service: string,
+  url: string,
+  init: RequestInit,
+  allowed: number[] = [],
+) {
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      if (attempt >= 2) throw new Error(`${service} connection failed`);
+      await delay(200 * 2 ** attempt);
+      continue;
+    }
+    if (response.ok || allowed.includes(response.status)) return response;
+    await response.body?.cancel();
+    if (attempt >= 2 || (response.status !== 429 && response.status < 500))
+      throw new Error(`${service} returned HTTP ${response.status}`);
+    const retryAfter = Number(response.headers.get("retry-after"));
+    await delay(
+      Math.min(3000, Math.max(200 * 2 ** attempt, retryAfter * 1000 || 0)),
+    );
+  }
+}
+
+export class HttpEmbeddings implements Embeddings {
+  private requests = 0;
+  private tokens = 0;
+  private missingUsage = 0;
+  constructor(private config: Config) {}
+  async embed(texts: string[]) {
+    const { endpoint, model, embeddingKey, dimensions } = this.config;
+    const response = await request("Embedding provider", endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(embeddingKey && { Authorization: "Bearer " + embeddingKey }),
+      },
+      body: JSON.stringify({
+        model,
+        input: texts,
+        dimensions,
+        encoding_format: "float",
+      }),
+    });
+    const data = z
+      .object({
+        data: z
+          .array(
+            z.object({
+              index: z.number().int(),
+              embedding: z.array(z.number()).length(dimensions),
+            }),
+          )
+          .length(texts.length),
+        usage: z
+          .object({ total_tokens: z.number().int().nonnegative() })
+          .nullish(),
+      })
+      .parse(await response.json());
+    const vectors = data.data.sort((a, b) => a.index - b.index);
+    if (
+      vectors.some(
+        (row, i) => row.index !== i || row.embedding.every((n) => n === 0),
+      )
+    )
+      throw new Error("Invalid embedding response");
+    this.requests++;
+    if (data.usage) this.tokens += data.usage.total_tokens;
+    else this.missingUsage++;
+    return vectors.map((row) => row.embedding);
+  }
+  usage() {
+    return {
+      successfulBatches: this.requests,
+      reportedTokens: this.tokens,
+      batchesWithoutUsage: this.missingUsage,
+      estimatedUsd:
+        this.config.tokenPrice !== null && !this.missingUsage
+          ? (this.tokens * this.config.tokenPrice) / 1000000
+          : null,
+    };
+  }
+}
+
+type SourceRevision = { _id: string; contentHash: string };
+
+export class QdrantIndex implements VectorIndex {
+  private revisions: Map<string, string>;
+  constructor(
+    private config: Config,
+    sources: SourceRevision[],
+  ) {
+    this.revisions = new Map(
+      sources.map((s) => [
+        s._id,
+        digest([config.profile, s._id, s.contentHash]),
+      ]),
+    );
+  }
+  private api(
+    path: string,
+    method = "GET",
+    body?: unknown,
+    allowed?: number[],
+  ) {
+    return request(
+      "Qdrant",
+      this.config.qdrant + "/collections/" + this.config.collection + path,
+      {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          ...(this.config.qdrantKey && { "api-key": this.config.qdrantKey }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      allowed,
+    );
+  }
+  async info() {
+    const result = await this.api("", "GET", undefined, [404]);
+    if (result.status === 404) return null;
+    const { result: info } = z
+      .object({
+        result: z.object({
+          status: z.string(),
+          points_count: z.number().nullable(),
+          config: z.object({
+            params: z.object({
+              vectors: z.object({ size: z.number(), distance: z.string() }),
+            }),
+          }),
+        }),
+      })
+      .parse(await result.json());
+    const vectors = info.config.params.vectors;
+    if (
+      vectors.size !== this.config.dimensions ||
+      vectors.distance !== "Cosine"
+    )
+      throw new Error(
+        "Qdrant collection configuration does not match the embedding dimensions and cosine distance",
+      );
+    return { status: info.status, points: info.points_count };
+  }
+  async prepare() {
+    if (!(await this.info())) {
+      await this.api(
+        "",
+        "PUT",
+        { vectors: { size: this.config.dimensions, distance: "Cosine" } },
+        [409],
+      );
+      await this.info();
+    }
+    for (const field of ["revision", "editionId"])
+      await this.api("/index?wait=true", "PUT", {
+        field_name: field,
+        field_schema: "keyword",
+      });
+  }
+  private point(p: Passage) {
+    const revision = this.revisions.get(p.editionId);
+    if (!revision) throw new Error("Edition outside index scope");
+    const hash = digest([revision, p.id]);
+    const id = [
+      hash.slice(0, 8),
+      hash.slice(8, 12),
+      hash.slice(12, 16),
+      hash.slice(16, 20),
+      hash.slice(20, 32),
+    ].join("-");
+    const fingerprint = digest([
+      p.id,
+      p.editionId,
+      p.title,
+      p.language,
+      p.page,
+      p.text,
+    ]);
+    return { id, revision, fingerprint };
+  }
+  async missing(batch: Passage[]) {
+    const points = batch.map((p) => this.point(p));
+    const response = await this.api("/points", "POST", {
+      ids: points.map((p) => p.id),
+      with_payload: ["fingerprint"],
+      with_vector: false,
+    });
+    const { result } = z
+      .object({
+        result: z.array(
+          z.object({
+            id: z.string(),
+            payload: z.object({ fingerprint: z.string().optional() }),
+          }),
+        ),
+      })
+      .parse(await response.json());
+    const existing = new Map(result.map((p) => [p.id, p.payload.fingerprint]));
+    return batch.filter(
+      (_, i) => existing.get(points[i].id) !== points[i].fingerprint,
+    );
+  }
+  async upsert(records: { passage: Passage; vector: number[] }[]) {
+    const points = records.map(({ passage, vector }) => {
+      const { id, revision, fingerprint } = this.point(passage);
+      return {
+        id,
+        vector,
+        payload: {
+          ...libraryPassageSchema.parse(passage),
+          revision,
+          fingerprint,
+        },
+      };
+    });
+    await this.api("/points?wait=true", "PUT", { points });
+  }
+  async search(vector: number[], editionIds: string[], limit: number) {
+    const revisions = editionIds
+      .map((id) => this.revisions.get(id))
+      .filter((s): s is string => Boolean(s));
+    if (!revisions.length) return [];
+    const response = await this.api("/points/query", "POST", {
+      query: vector,
+      limit,
+      with_payload: true,
+      filter: { must: [{ key: "revision", match: { any: revisions } }] },
+    });
+    const { result } = z
+      .object({
+        result: z.object({
+          points: z.array(
+            z.object({
+              score: z.number(),
+              payload: libraryPassageSchema.extend({ revision: z.string() }),
+            }),
+          ),
+        }),
+      })
+      .parse(await response.json());
+    return result.points
+      .filter(
+        (p) => this.revisions.get(p.payload.editionId) === p.payload.revision,
+      )
+      .map((p) => ({
+        passage: libraryPassageSchema.parse(p.payload),
+        score: p.score,
+      }));
+  }
+  async deleteEdition(editionId: string) {
+    if (await this.info())
+      await this.api("/points/delete?wait=true", "POST", {
+        filter: { must: [{ key: "editionId", match: { value: editionId } }] },
+      });
+  }
+}

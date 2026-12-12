@@ -11,14 +11,16 @@
     "test": "pnpm --filter @atharv/server test",
     "build": "pnpm --filter @atharv/web build",
     "lint": "eslint .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "build:vercel": "pnpm build && node scripts/build-vercel.mjs"
   },
   "devDependencies": {
-    "typescript": "~5.9.3",
+    "@eslint/js": "^9.0.0",
     "@types/node": "^24.0.0",
-    "prettier": "^3.6.2",
+    "esbuild": "0.28.2",
     "eslint": "^9.0.0",
-    "typescript-eslint": "^8.0.0",
-    "@eslint/js": "^9.0.0"
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.0.0"
   }
 }
