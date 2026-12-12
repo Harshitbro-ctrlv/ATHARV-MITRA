@@ -27,6 +27,9 @@ test(
     const address = server.address();
     assert.ok(address && typeof address === "object");
     const url = "http://127.0.0.1:" + address.port + "/api/v1";
+    assert.deepEqual((await (await fetch(url + "/ready")).json()).data, {
+      database: "connected",
+    });
     const credentials = {
       email: "reader@example.org",
       password: "a-long-test-passphrase",

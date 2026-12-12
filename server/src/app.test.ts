@@ -14,6 +14,7 @@ test("versioned API works through the shared client and rejects unknown routes",
     service: "atharv-mitra",
     status: "ok",
   });
+  assert.equal((await fetch(url + "/ready")).status, 503);
   const missing = await fetch(url + "/missing");
   assert.equal(missing.status, 404);
   assert.equal(errorSchema.parse(await missing.json()).error.code, "NOT_FOUND");

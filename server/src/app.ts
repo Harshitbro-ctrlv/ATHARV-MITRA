@@ -28,6 +28,27 @@ export function createApp(
       }),
     );
   });
+  app.get("/api/v1/ready", async (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!accounts)
+      return fail(
+        res,
+        503,
+        "DATABASE_UNAVAILABLE",
+        "Reader storage is unavailable",
+      );
+    try {
+      await accounts.db.client.db().command({ ping: 1 }, { timeoutMS: 3000 });
+      res.json({ success: true, data: { database: "connected" } });
+    } catch {
+      return fail(
+        res,
+        503,
+        "DATABASE_UNAVAILABLE",
+        "Reader storage is unavailable",
+      );
+    }
+  });
   if (accounts) {
     app.use("/api/v1", accountRoutes(accounts.db, accounts.key, webOrigin));
     app.use("/api/v1", chatRoutes(accounts.db), mediaRoutes());
