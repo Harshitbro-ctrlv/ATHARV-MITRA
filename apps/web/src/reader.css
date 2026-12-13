@@ -1148,3 +1148,110 @@
   justify-content: flex-end;
   margin-top: 10px;
 }
+
+.rd-copy-notice {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 12px;
+  inset-inline: 16px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.rd-copy-notice span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 14px #0002;
+  font-size: 0.875rem;
+}
+.rd-copy-notice svg {
+  color: var(--accent);
+}
+.rd-conversation .rd-jump {
+  display: grid;
+  place-items: center;
+  inset-inline: 50% auto;
+  bottom: calc(100% + 8px);
+  translate: -50% 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 3px 10px #0002;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd-copy-notice span {
+    animation: reader-copy-notice 150ms ease-out;
+  }
+  @keyframes reader-copy-notice {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}
+
+.rd-dashboard .rd-content-chat .rd-composer {
+  grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  grid-template-areas: "field field field field" "image count voice send";
+  align-items: center;
+  padding: 8px;
+}
+.rd-conversation .rd-composer :is(.rd-composer-foot, .rd-composer-tools) {
+  display: contents;
+}
+.rd-conversation .rd-composer textarea {
+  grid-area: field;
+  min-height: 44px;
+  padding: 10px;
+}
+.rd-composer-image {
+  grid-area: image;
+}
+.rd-composer-voice {
+  grid-area: voice;
+}
+.rd-composer-count {
+  grid-area: count;
+  justify-self: end;
+  color: var(--soft);
+}
+.rd-conversation .rd-composer .rd-composer-send {
+  grid-area: send;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.rd-dashboard
+  .rd-content-chat
+  .rd-composer[data-has-draft="false"]:not(:focus-within) {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-areas: "image field voice";
+  border-radius: 999px;
+  padding-block: 4px;
+}
+.rd-composer[data-has-draft="false"]:not(:focus-within) textarea {
+  text-align: center;
+}
+.rd-conversation
+  .rd-composer[data-has-draft="false"]:not(:focus-within)
+  .rd-composer-send {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rd-dashboard .rd-content-chat .rd-composer {
+    transition:
+      border-radius 180ms ease,
+      padding 180ms ease;
+  }
+}

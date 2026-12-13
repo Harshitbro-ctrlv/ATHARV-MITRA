@@ -16,7 +16,15 @@ import {
   type ChatTurn,
   type ConversationSummary,
 } from "@atharv/contracts";
-import { Copy, ImagePlus, Mic, Pencil } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  Mic,
+  Pencil,
+  Plus,
+} from "lucide-react";
 import { apiBase } from "./api";
 import { Passage, type Bookmarks } from "./ReaderPassages";
 import { readerError, type WithSession } from "./readerSession";
@@ -82,6 +90,12 @@ export default function ReaderConversation({
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  const [copyNotice, setCopyNotice] = useState<{ message: string }>();
+  useEffect(() => {
+    if (!copyNotice) return;
+    const timer = window.setTimeout(() => setCopyNotice(undefined), 2600);
+    return () => window.clearTimeout(timer);
+  }, [copyNotice]);
   const [promptEdit, setPromptEdit] = useState<{ id: string; text: string }>();
   const [editError, setEditError] = useState("");
   const [editing, setEditing] = useState<ConversationSummary>();
@@ -427,7 +441,7 @@ export default function ReaderConversation({
     setReceipt("");
     try {
       await navigator.clipboard.writeText(text);
-      setReceipt(kind + " copied.");
+      setCopyNotice({ message: kind + " copied." });
     } catch {
       setError("Copy is unavailable here. Select the message text to copy it.");
     }
@@ -788,16 +802,24 @@ export default function ReaderConversation({
             <div className="rd-composer-dock">
               {awayFromBottom && (
                 <button
+                  type="button"
                   className="rd-outline rd-jump"
+                  aria-label="Jump to latest message"
+                  title="Jump to latest message"
                   onClick={() => {
                     if (thread.current)
                       thread.current.scrollTop = thread.current.scrollHeight;
                   }}
                 >
-                  Latest response
+                  <ArrowDown size={20} aria-hidden="true" />
                 </button>
               )}
-              <form className="rd-composer" onSubmit={send} aria-busy={busy}>
+              <form
+                className="rd-composer"
+                data-has-draft={Boolean(draft)}
+                onSubmit={send}
+                aria-busy={busy}
+              >
                 <label className="rd-sr-only" htmlFor="reader-question">
                   {hi
                     ? "आपका प्रश्न"
@@ -841,26 +863,33 @@ export default function ReaderConversation({
                   <div className="rd-composer-tools">
                     <button
                       type="button"
-                      className="rd-text-button"
+                      className="rd-icon-action rd-composer-image"
+                      aria-label={hi ? "चित्र" : "Image"}
+                      title={hi ? "चित्र" : "Add an image"}
                       onClick={() => openMedia("image")}
                     >
-                      <ImagePlus size={18} aria-hidden="true" />{" "}
-                      {hi ? "चित्र" : "Image"}
+                      <Plus size={22} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
-                      className="rd-text-button"
+                      className="rd-icon-action rd-composer-voice"
+                      aria-label={hi ? "आवाज़" : "Voice"}
+                      title={hi ? "आवाज़" : "Voice"}
                       onClick={() => openMedia("voice")}
                     >
-                      <Mic size={18} aria-hidden="true" />{" "}
-                      {hi ? "आवाज़" : "Voice"}
+                      <Mic size={21} aria-hidden="true" />
                     </button>
                   </div>
                   {draft.length >= 1800 && (
-                    <small>{draft.length.toLocaleString()} / 2,000</small>
+                    <small className="rd-composer-count">
+                      {draft.length.toLocaleString()} / 2,000
+                    </small>
                   )}
                   <button
-                    className="rd-primary"
+                    className="rd-primary rd-composer-send"
+                    aria-label={
+                      busy ? (hi ? "भेज रहे हैं…" : "Sending…") : hi ? "भेजें" : "Send"
+                    }
                     disabled={
                       busy ||
                       detailBusy ||
@@ -868,7 +897,7 @@ export default function ReaderConversation({
                       !draft.trim()
                     }
                   >
-                    {busy ? (hi ? "भेज रहे हैं…" : "Sending…") : hi ? "भेजें" : "Send"}
+                    <ArrowUp size={20} aria-hidden="true" />
                   </button>
                 </div>
               </form>
@@ -885,6 +914,14 @@ export default function ReaderConversation({
             </div>
           </>
         )}
+        <div className="rd-copy-notice" role="status" aria-atomic="true">
+          {copyNotice && (
+            <span>
+              <Check size={16} aria-hidden="true" />
+              {copyNotice.message}
+            </span>
+          )}
+        </div>
         <p className="rd-status" role="status">
           {receipt}
         </p>

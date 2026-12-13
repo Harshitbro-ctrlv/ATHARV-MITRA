@@ -184,6 +184,12 @@ def exercise(browser):
     button("Create account").click()
     expect(page.get_by_role("heading", name="Ayurveda for everyday wellbeing")).to_be_visible()
     capture("mobile-chat")
+    mobile_composer = page.locator(".rd-composer")
+    compact_height = mobile_composer.bounding_box()["height"]
+    page.locator("#reader-question").click()
+    expect(button("Send")).to_be_visible()
+    assert mobile_composer.bounding_box()["height"] > compact_height
+    capture("mobile-composer-focused")
     button("Voice conversation").click()
     expect(page.get_by_label("Question or transcript")).to_be_visible()
     page.go_back()
@@ -199,7 +205,7 @@ def exercise(browser):
     for width, height in VIEWPORTS:
         page.set_viewport_size({"width": width, "height": height})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, height)
-        bounds = button("Send").bounding_box()
+        bounds = page.locator("#reader-question").bounding_box()
         assert bounds and bounds["y"] + bounds["height"] <= height + 1, (width, height, bounds)
 
     page.set_viewport_size({"width": 1440, "height": 900})
@@ -218,7 +224,9 @@ def exercise(browser):
     assert page.locator("#reader-sidebar").bounding_box()["width"] == 64
     button("Show navigation").click()
     draft = page.get_by_label("Your question")
+    expect(button("Send")).to_be_hidden()
     draft.click()
+    expect(button("Send")).to_be_visible()
     assert draft.evaluate("(input) => getComputedStyle(input).outlineStyle") == "none"
     assert draft.evaluate("(input) => getComputedStyle(input.form).outlineStyle") == "none"
     draft.fill("Tell me about water")
@@ -246,8 +254,10 @@ def exercise(browser):
 
     context.grant_permissions(["clipboard-read", "clipboard-write"])
     button("Copy prompt").click()
+    expect(page.locator(".rd-copy-notice")).to_have_text("Prompt copied.")
     assert page.evaluate("navigator.clipboard.readText()") == "Tell me about water"
     button("Copy answer").click()
+    expect(page.locator(".rd-copy-notice")).to_have_text("Answer copied.")
     assert "The fixture cites the edition below." in page.evaluate("navigator.clipboard.readText()")
     button("Edit prompt").click()
     expect(page.get_by_role("textbox", name="Edit prompt", exact=True)).to_have_value("Tell me about water")
