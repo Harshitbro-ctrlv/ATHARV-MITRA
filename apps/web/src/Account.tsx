@@ -368,6 +368,7 @@ function Dashboard({
             newChatRequest={newChat}
             onRecent={setRecent}
             onActiveChat={setChat}
+            onShareChat={setSharing}
             findRequest={findRequest}
             deleteRequest={deleteRequest}
             onDeleteRequestHandled={() => setDeleteRequest(undefined)}

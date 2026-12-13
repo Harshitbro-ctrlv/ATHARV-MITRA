@@ -54,6 +54,7 @@ type ReaderConversationProps = {
   newChatRequest: number;
   deleteRequest?: ConversationSummary;
   onDeleteRequestHandled: () => void;
+  onShareChat: (chat: ConversationSummary) => void;
   onActiveChat: (chat: ConversationSummary | undefined) => void;
   findRequest: number;
   onRecent: (items: ConversationSummary[]) => void;
@@ -90,6 +91,7 @@ export default function ReaderConversation({
   onDeleteRequestHandled,
   onRecent,
   onActiveChat,
+  onShareChat,
   findRequest,
   openMedia,
 }: ReaderConversationProps) {
@@ -557,19 +559,6 @@ export default function ReaderConversation({
     setSpeaking(turn.id);
     window.speechSynthesis.speak(speech);
   }
-  async function shareAnswer(turn: ChatTurn) {
-    try {
-      if (
-        navigator.share &&
-        (!navigator.canShare || navigator.canShare({ text: turn.answer }))
-      )
-        await navigator.share({ text: turn.answer });
-      else await copyMessage(turn.answer, "Answer");
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError"))
-        setError("Could not share this answer.");
-    }
-  }
   async function copyMessage(text: string, kind: "Prompt" | "Answer") {
     setError("");
     setReceipt("");
@@ -946,9 +935,12 @@ export default function ReaderConversation({
                       <button
                         type="button"
                         className="rd-icon-action"
-                        aria-label="Share answer"
-                        title="Share answer"
-                        onClick={() => void shareAnswer(turn)}
+                        aria-label="Share conversation"
+                        title="Share conversation"
+                        disabled={!conversation}
+                        onClick={() => {
+                          if (conversation) onShareChat(conversation);
+                        }}
                       >
                         <Share2 size={17} aria-hidden="true" />
                       </button>

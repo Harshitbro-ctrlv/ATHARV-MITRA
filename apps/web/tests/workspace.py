@@ -370,8 +370,18 @@ def exercise(browser):
     assert "The fixture cites" in page.evaluate("window.testSpeech")
     button("Stop reading").click()
     assert page.evaluate("window.testSpeech") is None
-    button("Share answer").click()
-    assert "The fixture cites" in page.evaluate("navigator.clipboard.readText()")
+    for width, height in [(390, 844), (1440, 900)]:
+        page.set_viewport_size({"width": width, "height": height})
+        button("Share conversation").click()
+        answer_share = page.get_by_role("dialog", name="Share conversation")
+        expect(answer_share).to_be_visible()
+        answer_share.get_by_role("button", name="Create share link").click()
+        answer_share.get_by_role("button", name="Copy link").click()
+        expect(answer_share.get_by_text("Link copied.")).to_be_visible()
+        assert page.evaluate("navigator.clipboard.readText()") == shared_url
+        answer_share.get_by_role("button", name="Revoke link").click()
+        expect(answer_share.get_by_text("Link revoked.")).to_be_visible()
+        answer_share.get_by_role("button", name="Close sharing").click()
     button("No").click()
     expect(button("No")).to_have_attribute("aria-pressed", "true")
     page.get_by_label("Answer actions").click()
