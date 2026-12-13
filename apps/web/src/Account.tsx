@@ -16,6 +16,7 @@ import {
   Plus,
   Settings,
   Shield,
+  Trash2,
   Waves,
   X,
 } from "lucide-react";
@@ -80,6 +81,7 @@ function Dashboard({
   const drawer = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [newChat, setNewChat] = useState(0);
+  const [deleteRequest, setDeleteRequest] = useState<ConversationSummary>();
   const [recent, setRecent] = useState<ConversationSummary[]>([]);
   function setView(next: ReaderView) {
     if (drawer.current?.open) drawer.current.close();
@@ -143,14 +145,27 @@ function Dashboard({
         <div className="rd-recent">
           <p>Recent chats</p>
           {recent.slice(0, 5).map((item) => (
-            <a
-              aria-current={selectedId === item.id ? "page" : undefined}
-              key={item.id}
-              href={"#reader/chat/" + item.id}
-              onClick={() => drawer.current?.close()}
-            >
-              {item.title}
-            </a>
+            <div className="rd-recent-row" key={item.id}>
+              <a
+                aria-current={selectedId === item.id ? "page" : undefined}
+                href={"#reader/chat/" + item.id}
+                onClick={() => drawer.current?.close()}
+              >
+                {item.title}
+              </a>
+              <button
+                type="button"
+                className="rd-icon-action"
+                aria-label={"Delete recent chat: " + item.title}
+                title="Delete chat"
+                onClick={() => {
+                  drawer.current?.close();
+                  setDeleteRequest(item);
+                }}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -281,6 +296,8 @@ function Dashboard({
             bookmarks={bookmarks}
             newChatRequest={newChat}
             onRecent={setRecent}
+            deleteRequest={deleteRequest}
+            onDeleteRequestHandled={() => setDeleteRequest(undefined)}
             openMedia={(mode) => {
               location.hash = "#reader/" + mode;
             }}

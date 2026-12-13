@@ -1106,3 +1106,32 @@
     }
   }
 }
+
+.rd-recent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.rd-recent-row a {
+  min-width: 0;
+}
+.rd-icon-action {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 9px;
+  color: var(--soft);
+}
+.rd-icon-action:hover {
+  background: var(--tint);
+  color: var(--ink);
+}
+.rd-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.rd-feedback button.rd-icon-action {
+  padding: 0;
+}
