@@ -54,9 +54,7 @@ type ReaderConversationProps = {
   newChatRequest: number;
   deleteRequest?: ConversationSummary;
   onDeleteRequestHandled: () => void;
-  onActiveChat: (
-    chat: { conversation: ConversationSummary; text: string } | undefined,
-  ) => void;
+  onActiveChat: (chat: ConversationSummary | undefined) => void;
   findRequest: number;
   onRecent: (items: ConversationSummary[]) => void;
   openMedia: (mode: "image" | "voice") => void;
@@ -115,18 +113,8 @@ export default function ReaderConversation({
   const findInput = useRef<HTMLInputElement>(null);
   const handledFind = useRef(0);
   useEffect(() => {
-    onActiveChat(
-      conversation && turns.length
-        ? {
-            conversation,
-            text: [
-              conversation.title,
-              ...turns.map((turn) => "Q: " + turn.text + "\nA: " + turn.answer),
-            ].join("\n\n"),
-          }
-        : undefined,
-    );
-  }, [conversation, turns, onActiveChat]);
+    onActiveChat(turns.length ? conversation : undefined);
+  }, [conversation, turns.length, onActiveChat]);
   const findOpen = Boolean(
     conversation &&
     find?.conversationId === conversation.id &&

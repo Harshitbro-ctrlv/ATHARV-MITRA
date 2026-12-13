@@ -1,5 +1,6 @@
 import { apiBase } from "./api";
 import { lazy, Suspense } from "react";
+import SharedChat from "./SharedChat";
 import Recovery from "./Recovery";
 import { Explore, Questions } from "./Explore";
 const Account = lazy(() => import("./Account"));
@@ -25,8 +26,12 @@ function Library() {
     route === "#recover" ||
     route.startsWith("#reset=");
   const session = useReaderSession();
+  const sharedToken =
+    /^(?:#shared\/|#reader\/shared\/)([A-Za-z0-9_-]{43})$/.exec(route)?.[1];
+  const showShared =
+    sharedToken && (route.startsWith("#shared/") || Boolean(session.profile));
   const workspace = reader || (!route && Boolean(session.profile));
-  const authenticated = workspace && Boolean(session.profile);
+  const authenticated = workspace && !showShared && Boolean(session.profile);
   const [status, setStatus] = useState("Checking connection…");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -98,12 +103,18 @@ function Library() {
         className={
           authenticated
             ? "workspace-main"
-            : !workspace
+            : !workspace && !showShared
               ? "public-landing"
               : undefined
         }
       >
-        {workspace ? (
+        {showShared && sharedToken ? (
+          <SharedChat
+            key={sharedToken}
+            token={sharedToken}
+            run={session.profile ? session.withSession : undefined}
+          />
+        ) : workspace ? (
           <Suspense fallback={<p role="status">Opening workspace…</p>}>
             <Account
               route={route}

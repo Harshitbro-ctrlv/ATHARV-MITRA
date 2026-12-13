@@ -303,6 +303,8 @@ test(
       [path, "PATCH", { title: "stolen" }],
       [editPath, "PATCH", { text: "stolen" }],
       [editPath + "/branch", "POST", {}],
+      [path + "/share", "POST", {}],
+      [path + "/share", "DELETE", undefined],
       [path, "DELETE", undefined],
       ["/chat", "POST", { conversationId, text: "I have chest pain" }],
       ["/feedback", "POST", feedback],
@@ -361,6 +363,83 @@ test(
     assert.notEqual(branched.turns[0].id, messageId);
     assert.equal(branched.turns[0].rating, undefined);
     await request("/conversations/" + branch.id, "DELETE");
+    const sharedResponse = await request(path + "/share", "POST", {});
+    assert.equal(sharedResponse.status, 201);
+    const { token: shareToken } = (await sharedResponse.json()).data;
+    const sharedPath = "/shared-chats/" + shareToken;
+    const publicView = await request(sharedPath, "GET", undefined, "anonymous");
+    assert.equal(publicView.status, 200);
+    assert.equal(publicView.headers.get("Cache-Control"), "no-store");
+    const snapshot = (await publicView.json()).data;
+    assert.equal(
+      (
+        await request(
+          "/conversations/import/" + shareToken,
+          "POST",
+          {},
+          "anonymous",
+        )
+      ).status,
+      401,
+    );
+    assert.ok(snapshot.turns.length > 0);
+    assert.equal(snapshot.turns[0].rating, undefined);
+    assert.equal(
+      (await request("/chat", "POST", { conversationId, text: "Hello" }))
+        .status,
+      200,
+    );
+    assert.deepEqual((await (await request(sharedPath)).json()).data, snapshot);
+    const importResponse = await request(
+      "/conversations/import/" + shareToken,
+      "POST",
+      {},
+      "reader-b",
+    );
+    assert.equal(importResponse.status, 201);
+    const imported = (await importResponse.json()).data;
+    assert.notEqual(imported.id, conversationId);
+    assert.equal(
+      (
+        await request(
+          "/chat",
+          "POST",
+          { conversationId: imported.id, text: "Namaste" },
+          "reader-b",
+        )
+      ).status,
+      200,
+    );
+    const recipientCopy = (
+      await (
+        await request(
+          "/conversations/" + imported.id,
+          "GET",
+          undefined,
+          "reader-b",
+        )
+      ).json()
+    ).data;
+    assert.equal(recipientCopy.turns.length, snapshot.turns.length + 1);
+    assert.notEqual(recipientCopy.turns[0].id, snapshot.turns[0].id);
+    assert.equal(
+      (await (await request(path)).json()).data.turns.at(-1).text,
+      "Hello",
+    );
+    assert.equal((await request("/conversations/" + imported.id)).status, 404);
+    assert.equal((await request(path + "/share", "DELETE")).status, 200);
+    assert.equal((await request(sharedPath)).status, 404);
+    assert.equal(
+      (
+        await request(
+          "/conversations/" + imported.id,
+          "GET",
+          undefined,
+          "reader-b",
+        )
+      ).status,
+      200,
+    );
     const beforeEdit = (await (await request(path)).json()).data.turns;
     const edit = await request(editPath, "PATCH", {
       text: "I have chest pain",

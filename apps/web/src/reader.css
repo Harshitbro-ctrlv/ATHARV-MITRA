@@ -1483,3 +1483,24 @@
 .rd-answer-menu .rd-chat-menu-panel a:hover {
   background: var(--tint);
 }
+
+.rd-ui .rd-share-dialog {
+  width: min(520px, 92vw);
+  border-radius: 18px;
+}
+.rd-share-dialog .rd-actions {
+  margin-block-start: 12px;
+}
+.rd-share-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.rd-share-dialog > strong {
+  display: block;
+  margin-top: 8px;
+}
+.rd-share-dialog > p {
+  color: var(--soft);
+}

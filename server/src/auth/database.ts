@@ -31,6 +31,9 @@ export async function openDatabase(uri: string) {
       db
         .collection("bookmarks")
         .createIndex({ userId: 1, passageId: 1 }, { unique: true }),
+      db
+        .collection("conversations")
+        .createIndex({ "share.token": 1 }, { unique: true, sparse: true }),
       users.createIndex({ email: 1 }, { unique: true }),
       users.createIndex({ googleSubject: 1 }, { unique: true, sparse: true }),
       sessions.createIndex({ refreshHash: 1 }, { unique: true }),

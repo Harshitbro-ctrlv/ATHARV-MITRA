@@ -32,6 +32,9 @@ def exercise(browser):
                "preferredLanguage": "en"}
     conversation = {"id": CONVERSATION_ID, "title": "", "turns": []}
     branched = {}
+    shared = {}
+    imported = {}
+    share_token = "x" * 43
     signed_in = False
     google_enabled = False
     account_switched = False
@@ -103,6 +106,26 @@ def exercise(browser):
                     "kind": "assisted", "sources": [PASSAGE]}
             conversation["turns"].append(turn)
             reply({**turn, "conversationId": CONVERSATION_ID, "messageId": turn["id"]})
+        elif path == "/conversations/" + CONVERSATION_ID + "/share":
+            if method == "POST":
+                shared.update(token=share_token, expiresAt="2099-02-01T00:00:00.000Z",
+                              title=conversation["title"], turns=[dict(turn) for turn in conversation["turns"]])
+            elif method == "DELETE":
+                shared.clear()
+                reply()
+                return
+            reply({"token": shared["token"], "expiresAt": shared["expiresAt"]} if shared else None)
+        elif path == "/shared-chats/" + share_token:
+            if shared:
+                reply({"title": shared["title"], "turns": shared["turns"]})
+            else:
+                fail(404, "Link unavailable")
+        elif path == "/conversations/import/" + share_token:
+            assert signed_in
+            imported.update(id="f" * 24, title=shared["title"], turns=shared["turns"])
+            reply({"id": imported["id"], "title": imported["title"]})
+        elif imported and path == "/conversations/" + imported["id"]:
+            reply(imported)
         elif path == "/conversations":
             reply([{"id": CONVERSATION_ID, "title": conversation["title"]}]
                   if conversation["turns"] else [])
@@ -287,11 +310,45 @@ def exercise(browser):
     expect(page.locator(".rd-find-bar")).to_contain_text("1 / 1")
     expect(page.locator(".rd-turn[data-find-match=true]")).to_have_count(1)
     page.locator(".rd-find-bar").get_by_role("button", name="Close").click()
-    page.evaluate("Object.defineProperty(navigator, 'share', {value: undefined})")
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, "share", {
+            configurable: true,
+            value: async (data) => { window.testSharedLink = data.url; }
+        });
+        Object.defineProperty(navigator, "canShare", {value: () => true});
+    }""")
     page.get_by_label("Chat actions").click()
     menu.get_by_role("button", name="Share").click()
-    expect(page.get_by_text("Conversation copied for sharing.")).to_be_visible()
-    assert "Q: Tell me about water" in page.evaluate("navigator.clipboard.readText()")
+    dialog = page.get_by_role("dialog", name="Share conversation")
+    expect(dialog).to_be_visible()
+    assert not shared
+    dialog.get_by_role("button", name="Create share link").click()
+    dialog.get_by_role("button", name="Copy link").click()
+    expect(dialog.get_by_text("Link copied.")).to_be_visible()
+    shared_url = page.evaluate("navigator.clipboard.readText()")
+    assert shared_url.endswith("#shared/" + share_token)
+    dialog.get_by_role("button", name="Share via…").click()
+    assert page.evaluate("window.testSharedLink") == shared_url
+    page.evaluate("Object.defineProperty(navigator, 'share', {value: undefined})")
+    recipient = context.new_page()
+    signed_in = False
+    recipient.goto(shared_url)
+    expect(recipient.get_by_role("link", name="Sign in to continue")).to_be_visible()
+    expect(recipient.get_by_role("heading", name="Tell me about water", level=1)).to_be_visible()
+    recipient.get_by_role("link", name="Sign in to continue").click()
+    expect(recipient.get_by_role("heading", name="Reader sign in")).to_be_visible()
+    recipient.get_by_label("Email", exact=True).fill(profile["email"])
+    recipient.get_by_label("Password", exact=True).fill("fixture-password")
+    recipient.get_by_role("button", name="Sign in", exact=True).click()
+    recipient.get_by_role("button", name="Continue in my account").click()
+    expect(recipient).to_have_url(f"{ORIGIN}/#reader/chat/{'f' * 24}")
+    expect(recipient.locator(".rd-turn")).to_have_count(1)
+    dialog.get_by_role("button", name="Revoke link").click()
+    expect(dialog.get_by_text("Link revoked.")).to_be_visible()
+    recipient.goto(shared_url)
+    expect(recipient.get_by_role("alert")).to_contain_text("unavailable")
+    recipient.close()
+    dialog.get_by_role("button", name="Close sharing").click()
     page.get_by_label("Answer actions").click()
     answer_menu = page.locator(".rd-answer-menu .rd-chat-menu-panel")
     expect(answer_menu.get_by_role("button", name="Branch in new chat")).to_be_visible()

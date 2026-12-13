@@ -816,3 +816,30 @@ dialog li {
   top: 16px;
   right: 6px;
 }
+
+.shared-chat {
+  max-width: 740px;
+  margin-inline: auto;
+}
+.shared-chat h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  overflow-wrap: anywhere;
+}
+.shared-chat-label {
+  color: var(--accent);
+  font-weight: 650;
+}
+.shared-chat-turns {
+  margin-block-start: 24px;
+}
+.shared-chat-turns article {
+  padding-block: 18px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.shared-chat-turns h2 {
+  font-size: 1.25rem;
+}
+.shared-chat-turns p {
+  white-space: pre-wrap;
+}

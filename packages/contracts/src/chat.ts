@@ -38,6 +38,14 @@ export const chatTurnSchema = evidenceSchema.extend({
 export const conversationDetailSchema = conversationSummarySchema.extend({
   turns: z.array(chatTurnSchema),
 });
+export const sharedChatSchema = z.object({
+  title: z.string(),
+  turns: chatTurnSchema.array(),
+});
+export const shareLinkSchema = z.object({
+  token: z.string(),
+  expiresAt: z.string(),
+});
 export const renameConversationSchema = z.strictObject({
   title: z.string().trim().min(1).max(100),
 });

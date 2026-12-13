@@ -34,6 +34,7 @@ import {
 import { apiBase } from "./api";
 import GoogleSignIn from "./GoogleSignIn";
 import LibrarySearch from "./LibrarySearch";
+import ShareChatDialog from "./ShareChatDialog";
 import ReaderConversation from "./ReaderConversation";
 import { Passage, useBookmarks } from "./ReaderPassages";
 import ReaderSettings from "./ReaderSettings";
@@ -85,12 +86,9 @@ function Dashboard({
   const opener = useRef<HTMLButtonElement>(null);
   const [newChat, setNewChat] = useState(0);
   const [deleteRequest, setDeleteRequest] = useState<ConversationSummary>();
-  const [chat, setChat] = useState<{
-    conversation: ConversationSummary;
-    text: string;
-  }>();
+  const [chat, setChat] = useState<ConversationSummary>();
   const [findRequest, setFindRequest] = useState(0);
-  const [shareNotice, setShareNotice] = useState("");
+  const [sharing, setSharing] = useState<ConversationSummary>();
   const [recent, setRecent] = useState<ConversationSummary[]>([]);
   function setView(next: ReaderView) {
     if (drawer.current?.open) drawer.current.close();
@@ -117,27 +115,6 @@ function Dashboard({
   });
   const current = views.includes(view) ? view : "chat";
   const activeChat = current === "chat" ? chat : undefined;
-  async function shareChat() {
-    if (!activeChat) return;
-    setShareNotice("");
-    try {
-      if (
-        navigator.share &&
-        (!navigator.canShare || navigator.canShare({ text: activeChat.text }))
-      ) {
-        await navigator.share({
-          title: activeChat.conversation.title,
-          text: activeChat.text,
-        });
-      } else {
-        await navigator.clipboard.writeText(activeChat.text);
-        setShareNotice("Conversation copied for sharing.");
-      }
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError"))
-        setShareNotice("Could not share this conversation.");
-    }
-  }
   async function logout() {
     setLoggingOut(true);
     setError("");
@@ -220,7 +197,6 @@ function Dashboard({
     </>
   );
   function startChat() {
-    setShareNotice("");
     setNewChat((value) => value + 1);
     setView("chat");
   }
@@ -347,12 +323,12 @@ function Dashboard({
                   <button type="button" onClick={startChat}>
                     <Plus size={18} aria-hidden="true" /> New chat
                   </button>
-                  <button type="button" onClick={() => void shareChat()}>
+                  <button type="button" onClick={() => setSharing(activeChat)}>
                     <Share2 size={18} aria-hidden="true" /> Share
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDeleteRequest(activeChat.conversation)}
+                    onClick={() => setDeleteRequest(activeChat)}
                   >
                     <Trash2 size={18} aria-hidden="true" /> Delete chat
                   </button>
@@ -367,10 +343,12 @@ function Dashboard({
             )}
           </div>
         </header>
-        {shareNotice && activeChat && (
-          <p className="rd-share-notice" role="status">
-            {shareNotice}
-          </p>
+        {sharing && (
+          <ShareChatDialog
+            chat={sharing}
+            run={session.withSession}
+            onClose={() => setSharing(undefined)}
+          />
         )}
         <div
           className={

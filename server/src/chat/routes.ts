@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { Router, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { ObjectId } from "mongodb";
@@ -23,6 +24,7 @@ interface Conversation {
   userId: ObjectId;
   title: string;
   turns: StoredTurn[];
+  share?: { token: string; expiresAt: Date; title: string; turns: ChatTurn[] };
   updatedAt: Date;
   createdAt: Date;
 }
@@ -126,6 +128,56 @@ export function chatRoutes(db: Database) {
       },
     });
   });
+  const validShare = /^[A-Za-z0-9_-]{43}$/;
+  async function readShared(token: unknown) {
+    if (typeof token !== "string" || !validShare.test(token)) return undefined;
+    const item = await conversations.findOne(
+      { "share.token": token, "share.expiresAt": { $gt: new Date() } },
+      { projection: { share: 1 } },
+    );
+    return item?.share;
+  }
+  routes.get("/shared-chats/:token", async (req, res) => {
+    res.set({
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Referrer-Policy": "no-referrer",
+    });
+    const share = await readShared(req.params.token);
+    if (!share) return missing(res);
+    return res.json({
+      success: true,
+      data: { title: share.title, turns: share.turns },
+    });
+  });
+  routes.post(
+    "/conversations/import/:token",
+    limitAnswers,
+    async (req, res) => {
+      const share = await readShared(req.params.token);
+      if (!share) return missing(res);
+      const now = new Date();
+      const item: Conversation = {
+        _id: new ObjectId(),
+        userId: res.locals.user._id,
+        title: share.title,
+        turns: share.turns.map((turn) => ({
+          ...turn,
+          id: new ObjectId().toHexString(),
+          createdAt: now,
+        })),
+        createdAt: now,
+        updatedAt: now,
+      };
+      await conversations.insertOne(item);
+      return res
+        .status(201)
+        .json({
+          success: true,
+          data: { id: item._id.toHexString(), title: item.title },
+        });
+    },
+  );
   routes.get("/conversations", async (req, res) => {
     const page = pageSchema.safeParse(req.query);
     if (!page.success)
@@ -287,6 +339,84 @@ export function chatRoutes(db: Database) {
       });
     },
   );
+  routes.get("/conversations/:id/share", async (_req, res) => {
+    const item = await conversations.findOne(res.locals.conversation, {
+      projection: { share: 1 },
+    });
+    if (!item) return missing(res);
+    const share = item.share;
+    return res.json({
+      success: true,
+      data:
+        share && share.expiresAt > new Date()
+          ? { token: share.token, expiresAt: share.expiresAt.toISOString() }
+          : null,
+    });
+  });
+  routes.post("/conversations/:id/share", limitAnswers, async (_req, res) => {
+    const owner = res.locals.conversation;
+    const item = await conversations.findOne(owner);
+    if (!item) return missing(res);
+    if (item.share && item.share.expiresAt > new Date())
+      return res.json({
+        success: true,
+        data: {
+          token: item.share.token,
+          expiresAt: item.share.expiresAt.toISOString(),
+        },
+      });
+    const turns = item.turns.map(
+      ({ id, text, answer, sources, language, kind }) => ({
+        id,
+        text,
+        answer,
+        sources,
+        language,
+        kind,
+      }),
+    );
+    if (Buffer.byteLength(JSON.stringify(turns)) > 1_000_000)
+      return fail(
+        res,
+        413,
+        "SHARE_TOO_LARGE",
+        "This conversation is too large to share as a link.",
+      );
+    const share = {
+      token: randomBytes(32).toString("base64url"),
+      expiresAt: new Date(Date.now() + 30 * 86400_000),
+      title: item.title,
+      turns,
+    };
+    const saved = await conversations.updateOne(
+      {
+        ...owner,
+        updatedAt: item.updatedAt,
+        "share.token": item.share?.token ?? { $exists: false },
+      },
+      { $set: { share } },
+    );
+    if (!saved.matchedCount)
+      return fail(
+        res,
+        409,
+        "CONVERSATION_CHANGED",
+        "The conversation changed. Try again.",
+      );
+    return res
+      .status(201)
+      .json({
+        success: true,
+        data: { token: share.token, expiresAt: share.expiresAt.toISOString() },
+      });
+  });
+  routes.delete("/conversations/:id/share", async (_req, res) => {
+    const saved = await conversations.updateOne(res.locals.conversation, {
+      $unset: { share: "" },
+    });
+    if (!saved.matchedCount) return missing(res);
+    return res.json({ success: true, data: null });
+  });
   routes.delete("/conversations/:id", async (_req, res) => {
     const result = await conversations.deleteOne(res.locals.conversation);
     if (!result.deletedCount) return missing(res);
