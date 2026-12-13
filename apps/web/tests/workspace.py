@@ -179,8 +179,13 @@ def exercise(browser):
     capture("desktop-chat")
     button("Hide navigation").click()
     expect(button("Show navigation")).to_be_visible()
+    expect(button("Knowledge library")).to_be_visible()
+    assert page.locator("#reader-sidebar").bounding_box()["width"] == 64
     button("Show navigation").click()
     draft = page.get_by_label("Your question")
+    draft.click()
+    assert draft.evaluate("(input) => getComputedStyle(input).outlineStyle") == "none"
+    assert draft.evaluate("(input) => getComputedStyle(input.form).outlineStyle") == "none"
     draft.fill("Tell me about water")
     draft.press("Shift+Enter")
     expect(draft).to_have_value("Tell me about water\n")

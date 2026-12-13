@@ -926,3 +926,53 @@
     border-radius: 999px;
   }
 }
+
+.rd-conversation .rd-composer textarea:focus {
+  outline: none;
+}
+.rd-conversation .rd-composer:focus-within {
+  border-color: var(--line);
+}
+.rd-conversation
+  .rd-composer:has(textarea:focus-visible:not([data-pointer-focus])) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rd-dashboard .rd-content-chat .rd-composer {
+  border-radius: 26px;
+  padding-inline: 14px;
+}
+@media (min-width: 761px) {
+  .rd-dashboard.rd-collapsed {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .rd-collapsed .rd-sidebar {
+    align-items: center;
+    gap: 12px;
+    padding-inline: 8px;
+  }
+  .rd-collapsed .rd-sidebar .brand {
+    width: 44px;
+    overflow: hidden;
+    padding: 0 3px;
+  }
+  .rd-collapsed .rd-sidebar :is(nav button, .rd-primary) {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+  .rd-collapsed .rd-sidebar .rd-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rd-collapsed .rd-sidebar :is(.rd-recent, .rd-identity, .rd-signout) {
+    display: none;
+  }
+}

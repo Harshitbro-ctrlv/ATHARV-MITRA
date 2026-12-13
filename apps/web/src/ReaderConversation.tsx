@@ -696,6 +696,12 @@ export default function ReaderConversation({
               </label>
               <textarea
                 id="reader-question"
+                onPointerDown={(event) => {
+                  event.currentTarget.dataset.pointerFocus = "";
+                }}
+                onBlur={(event) => {
+                  delete event.currentTarget.dataset.pointerFocus;
+                }}
                 ref={textarea}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}

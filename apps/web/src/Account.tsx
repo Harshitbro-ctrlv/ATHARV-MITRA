@@ -125,9 +125,11 @@ function Dashboard({
               key={item}
               className={current === item ? "rd-active" : undefined}
               aria-current={current === item ? "page" : undefined}
+              title={readerViews[item]}
               onClick={() => setView(item)}
             >
-              <Icon size={17} aria-hidden="true" /> {readerViews[item]}
+              <Icon size={17} aria-hidden="true" />{" "}
+              <span className="rd-nav-label">{readerViews[item]}</span>
             </button>
           );
         })}
@@ -175,7 +177,7 @@ function Dashboard({
       className={"rd-ui rd-dashboard" + (collapsed ? " rd-collapsed" : "")}
       aria-label="Reader workspace"
     >
-      <aside className="rd-sidebar" id="reader-sidebar" hidden={collapsed}>
+      <aside className="rd-sidebar" id="reader-sidebar">
         <a className="brand" href="#workspace">
           <img
             className="seal banyan-mark"
@@ -187,7 +189,8 @@ function Dashboard({
           Atharv Mitra
         </a>
         <button className="rd-primary" onClick={startChat}>
-          <Plus size={18} aria-hidden="true" /> New chat
+          <Plus size={18} aria-hidden="true" />{" "}
+          <span className="rd-nav-label">New chat</span>
         </button>
         {navigation}
       </aside>
@@ -208,7 +211,8 @@ function Dashboard({
             Close navigation
           </button>
           <button className="rd-primary" onClick={startChat}>
-            <Plus size={18} aria-hidden="true" /> New chat
+            <Plus size={18} aria-hidden="true" />{" "}
+            <span className="rd-nav-label">New chat</span>
           </button>
           {navigation}
         </div>
