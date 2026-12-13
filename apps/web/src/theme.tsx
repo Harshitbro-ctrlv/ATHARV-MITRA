@@ -1,3 +1,4 @@
+import { Sun, Moon, Monitor } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -46,17 +47,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function ThemeSelect() {
   const { choice, setChoice } = useContext(ThemeContext);
+  const Icon = choice === "light" ? Sun : choice === "dark" ? Moon : Monitor;
   return (
-    <select
-      className="theme-select"
-      aria-label="Color theme"
-      title="Color theme"
-      value={choice}
-      onChange={(event) => setChoice(event.target.value as Theme)}
-    >
-      <option value="system">System</option>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-    </select>
+    <span className="theme-control">
+      <Icon aria-hidden="true" size={16} />
+      <select
+        className="theme-select"
+        aria-label="Color theme"
+        title="Color theme"
+        value={choice}
+        onChange={(event) => setChoice(event.target.value as Theme)}
+      >
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </span>
   );
 }

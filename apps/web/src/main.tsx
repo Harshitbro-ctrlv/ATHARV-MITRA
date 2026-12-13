@@ -70,9 +70,13 @@ function Library() {
         <header>
           <div className="topbar">
             <a href="#workspace" className="brand">
-              <span className="seal" aria-hidden="true">
-                ✺
-              </span>{" "}
+              <img
+                className="seal banyan-mark"
+                src="/art/banyan-logo.jpg"
+                alt=""
+                width={64}
+                height={64}
+              />{" "}
               Atharv Mitra
             </a>
             <nav aria-label="Library navigation">

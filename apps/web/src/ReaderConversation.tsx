@@ -560,9 +560,13 @@ export default function ReaderConversation({
                 </p>
               )}
               {!conversation && (
-                <span className="rd-chat-mark" aria-hidden="true">
-                  ✺
-                </span>
+                <img
+                  className="rd-chat-mark banyan-mark"
+                  src="/art/banyan-logo.jpg"
+                  alt=""
+                  width={64}
+                  height={64}
+                />
               )}
               <div className="rd-title-row">
                 <h2>

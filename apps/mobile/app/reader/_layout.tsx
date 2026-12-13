@@ -1,5 +1,5 @@
 import { Stack, useRouter } from "expo-router";
-import { Action, useTheme } from "../../src/ui";
+import { Action, BrandMark, useTheme } from "../../src/ui";
 import { useCopy } from "../../src/session";
 
 export default function ReaderRoutes() {
@@ -21,6 +21,7 @@ export default function ReaderRoutes() {
       <Stack.Screen
         name="chat"
         options={{
+          headerTitle: () => <BrandMark size={36} />,
           headerRight: () => (
             <Action
               quiet

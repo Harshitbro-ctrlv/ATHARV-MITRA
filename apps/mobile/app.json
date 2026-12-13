@@ -2,6 +2,7 @@
   "expo": {
     "name": "ATHARV-MITRA",
     "slug": "atharv-mitra",
+    "icon": "./assets/banyan-logo.png",
     "scheme": "atharvmitra",
     "plugins": [
       "expo-router",

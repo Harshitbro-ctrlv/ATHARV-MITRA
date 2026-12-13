@@ -173,6 +173,7 @@ function Conversation({ initialId }: { initialId?: string }) {
   return (
     <Page
       title={detail.data?.title ?? t("Explore the Atharvaveda", "अथर्ववेद जानें")}
+      centered={!id && !voice}
       footer={
         <>
           <Field
@@ -185,7 +186,7 @@ function Conversation({ initialId }: { initialId?: string }) {
             onChangeText={setText}
             editable={!send.isPending}
             multiline
-            style={{ minHeight: 48, maxHeight: 96 }}
+            style={{ minHeight: 48, maxHeight: 96, borderRadius: 24 }}
             maxLength={2000}
           />
           {text.trim().length > 2000 && (

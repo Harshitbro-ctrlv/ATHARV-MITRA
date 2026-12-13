@@ -177,9 +177,13 @@ function Dashboard({
     >
       <aside className="rd-sidebar" id="reader-sidebar" hidden={collapsed}>
         <a className="brand" href="#workspace">
-          <span className="seal" aria-hidden="true">
-            ✺
-          </span>{" "}
+          <img
+            className="seal banyan-mark"
+            src="/art/banyan-logo.jpg"
+            alt=""
+            width={64}
+            height={64}
+          />{" "}
           Atharv Mitra
         </a>
         <button className="rd-primary" onClick={startChat}>

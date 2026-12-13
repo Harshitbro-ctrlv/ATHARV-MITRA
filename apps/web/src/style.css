@@ -153,7 +153,7 @@ main {
   isolation: isolate;
   overflow: hidden;
   position: relative;
-  background: #202641;
+  background: #352319;
   color: #fff8e7;
   border-radius: 8px;
 }
@@ -600,24 +600,24 @@ dialog li {
 }
 
 :root {
-  --paper: #fafaf8;
-  --surface: #ffffff;
-  --sidebar: #f4f3ef;
-  --ink: #20264b;
-  --soft: #5b5d68;
-  --line: #deddd8;
-  --tint: #f0eade;
-  --accent: #765220;
+  --paper: #faf4e9;
+  --surface: #fffcf5;
+  --sidebar: #f0e5d4;
+  --ink: #38271d;
+  --soft: #635041;
+  --line: #dfcdb6;
+  --tint: #f4e4ca;
+  --accent: #884621;
 }
 :root[data-theme="dark"] {
-  --paper: #111318;
-  --surface: #191c23;
-  --sidebar: #15171d;
-  --ink: #f2f3f5;
-  --soft: #adb2bf;
-  --line: #3c414e;
-  --tint: #292d39;
-  --accent: #d9b66f;
+  --paper: #1b1511;
+  --surface: #261d17;
+  --sidebar: #211812;
+  --ink: #fff4e2;
+  --soft: #d0bba5;
+  --line: #5e4a37;
+  --tint: #39291e;
+  --accent: #eabf70;
 }
 .theme-select {
   min-height: 44px;
@@ -672,5 +672,46 @@ dialog li {
 @media (prefers-reduced-motion: reduce) {
   :root {
     scroll-behavior: auto;
+  }
+}
+
+.banyan-mark {
+  object-fit: contain;
+  background: #f7f0e5;
+  border-radius: 22%;
+  padding: 4px;
+  flex: none;
+}
+.brand .banyan-mark {
+  width: 38px;
+  height: 38px;
+}
+.heroCopy .gold {
+  background: #efc778;
+  color: #392415;
+}
+
+.theme-control {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+.theme-control svg {
+  position: absolute;
+  inset-inline-start: 10px;
+  pointer-events: none;
+}
+.theme-control .theme-select {
+  padding-inline-start: 32px;
+}
+.rd-workspace-header .theme-control {
+  margin-inline-start: auto;
+}
+@media (max-width: 360px) {
+  .theme-control svg {
+    display: none;
+  }
+  .theme-control .theme-select {
+    padding-inline-start: 8px;
   }
 }

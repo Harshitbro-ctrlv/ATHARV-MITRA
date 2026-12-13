@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -20,27 +21,28 @@ import {
 import * as SecureStore from "expo-secure-store";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCopy } from "./session";
+import banyanLogo from "../assets/banyan-logo.png";
 
 const light = {
-  background: "#FAFAF8",
-  card: "#FFFFFF",
-  text: "#20264B",
-  muted: "#5B5D68",
+  background: "#FAF4E9",
+  card: "#FFFCF5",
+  text: "#38271D",
+  muted: "#635041",
   accent: "#855320",
-  line: "#DEDDD8",
-  action: "#20264B",
-  actionText: "#F2F3F5",
+  line: "#DFCDB6",
+  action: "#38271D",
+  actionText: "#FFF4E2",
   error: "#9B3227",
 };
 const dark = {
-  background: "#111318",
-  card: "#191C23",
+  background: "#1B1511",
+  card: "#261D17",
   text: "#FFF9ED",
-  muted: "#ADB2BF",
+  muted: "#D0BBA5",
   accent: "#E9BA72",
-  line: "#3C414E",
+  line: "#5E4A37",
   action: "#EACA93",
-  actionText: "#171A30",
+  actionText: "#1B1511",
   error: "#FFB7A9",
 };
 export type Theme = "system" | "light" | "dark";
@@ -79,14 +81,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useTheme = () => useContext(ThemeContext);
+export function BrandMark({ size = 48 }: { size?: number }) {
+  return (
+    <Image
+      source={banyanLogo}
+      accessible={false}
+      resizeMode="contain"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.22,
+        alignSelf: "center",
+        backgroundColor: "#F7F0E5",
+      }}
+    />
+  );
+}
 export function Page({
   title,
   children,
   footer,
+  centered = false,
 }: {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  centered?: boolean;
 }) {
   const { colors } = useTheme(),
     insets = useSafeAreaInsets();
@@ -99,6 +119,8 @@ export function Page({
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
+          flexGrow: centered ? 1 : undefined,
+          justifyContent: centered ? "center" : undefined,
           padding: 20,
           paddingBottom: footer ? 20 : insets.bottom + 30,
           gap: 15,
@@ -107,11 +129,13 @@ export function Page({
           alignSelf: "center",
         }}
       >
+        {centered && <BrandMark size={76} />}
         <Text
           accessibilityRole="header"
           style={{
             fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
             fontSize: 32,
+            textAlign: centered ? "center" : undefined,
             color: colors.text,
           }}
         >

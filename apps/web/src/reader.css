@@ -121,7 +121,7 @@
 .rd-auth-art {
   position: relative;
   min-height: 100%;
-  background: #202641;
+  background: #352319;
 }
 .rd-auth-art img {
   position: absolute;
@@ -898,4 +898,31 @@
 }
 .rd-composer-tools .rd-text-button:hover {
   background: var(--tint);
+}
+
+.rd-chat-mark.banyan-mark {
+  width: 68px;
+  height: 68px;
+  padding: 8px;
+}
+.rd-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+@media (max-width: 760px) {
+  .rd-conversation .rd-composer {
+    border-radius: 26px;
+    padding: 8px 10px;
+  }
+  .rd-workspace-header .rd-mobile-toggle,
+  .rd-workspace-header .rd-mobile-new {
+    border-radius: 18px;
+  }
+  .rd-thread-empty .rd-topics {
+    gap: 6px;
+  }
+  .rd-thread-empty .rd-topics button {
+    border-radius: 999px;
+  }
 }
