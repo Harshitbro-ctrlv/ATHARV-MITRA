@@ -178,21 +178,34 @@ function Dashboard({
       aria-label="Reader workspace"
     >
       <aside className="rd-sidebar" id="reader-sidebar">
-        <a className="brand" href="#workspace">
-          <img
-            className="seal banyan-mark"
-            src="/art/banyan-logo.jpg"
-            alt=""
-            width={64}
-            height={64}
-          />{" "}
-          Atharv Mitra
-        </a>
-        <button className="rd-primary" onClick={startChat}>
-          <Plus size={18} aria-hidden="true" />{" "}
-          <span className="rd-nav-label">New chat</span>
+        <button
+          type="button"
+          className="brand rd-brand-toggle"
+          aria-label={collapsed ? "Show navigation" : "Hide navigation"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          aria-controls="reader-sidebar-content"
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          <span className="rd-brand-icon">
+            <img
+              className="seal banyan-mark"
+              src="/art/banyan-logo.jpg"
+              alt=""
+              width={64}
+              height={64}
+            />
+            <PanelLeft size={20} aria-hidden="true" />
+          </span>
+          <span className="rd-nav-label">Atharv Mitra</span>
         </button>
-        {navigation}
+        <div className="rd-sidebar-content" id="reader-sidebar-content">
+          <button className="rd-primary" onClick={startChat}>
+            <Plus size={18} aria-hidden="true" />{" "}
+            <span className="rd-nav-label">New chat</span>
+          </button>
+          {navigation}
+        </div>
       </aside>
       <dialog
         className="rd-drawer"
@@ -219,15 +232,6 @@ function Dashboard({
       </dialog>
       <div className="rd-main">
         <header className="rd-workspace-header">
-          <button
-            className="rd-outline rd-desktop-toggle"
-            aria-controls="reader-sidebar"
-            aria-expanded={!collapsed}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <PanelLeft size={18} aria-hidden="true" />{" "}
-            {collapsed ? "Show navigation" : "Hide navigation"}
-          </button>
           <button
             ref={opener}
             className="rd-outline rd-mobile-toggle"

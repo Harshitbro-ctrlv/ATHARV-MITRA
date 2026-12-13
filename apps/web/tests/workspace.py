@@ -177,7 +177,13 @@ def exercise(browser):
 
     page.set_viewport_size({"width": 1440, "height": 900})
     capture("desktop-chat")
-    button("Hide navigation").click()
+    page.get_by_role("heading", name="Ayurveda for everyday wellbeing").click()
+    toggle = button("Hide navigation")
+    expect(toggle.locator("img")).to_have_css("opacity", "1")
+    toggle.hover()
+    expect(toggle.locator("img")).to_have_css("opacity", "0")
+    expect(toggle.locator("svg")).to_have_css("opacity", "1")
+    toggle.click()
     expect(button("Show navigation")).to_be_visible()
     expect(button("Knowledge library")).to_be_visible()
     assert page.locator("#reader-sidebar").bounding_box()["width"] == 64
