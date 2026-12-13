@@ -832,15 +832,17 @@ export default function ReaderConversation({
                         </div>
                       </>
                     )}
-                    <p className="rd-response-label">
-                      {turn.kind === "insufficient"
-                        ? "Evidence unavailable"
-                        : turn.kind === "emergency" ||
-                            turn.kind === "medical" ||
-                            turn.kind === "unsupported"
-                          ? "Safety guidance"
-                          : "Source-grounded answer"}
-                    </p>
+                    {turn.kind !== "greeting" && (
+                      <p className="rd-response-label">
+                        {turn.kind === "insufficient"
+                          ? "Evidence unavailable"
+                          : turn.kind === "emergency" ||
+                              turn.kind === "medical" ||
+                              turn.kind === "unsupported"
+                            ? "Safety guidance"
+                            : "Source-grounded answer"}
+                      </p>
+                    )}
                     <div className="rd-answer" lang={turn.language}>
                       {turn.kind === "assisted" ? (
                         <Suspense fallback={<p>{turn.answer}</p>}>

@@ -20,16 +20,36 @@ function renew() {
   return refreshing;
 }
 
+// Bind refreshed credentials to the session already open in this tab.
+function sessionIdentity(token: string) {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const { sub, sid } = JSON.parse(atob(payload));
+    if (typeof sub === "string" && typeof sid === "string")
+      return JSON.stringify([sub, sid]);
+  } catch {
+    return undefined;
+  }
+}
+
 export function useReaderSession() {
   const [profile, setProfile] = useState<ReaderProfile>();
   const [token, setToken] = useState("");
   const latestToken = useRef("");
+  const sessionGeneration = useRef(0);
   const [restoring, setRestoring] = useState(true);
   const [notice, setNotice] = useState("");
-  const remember = useCallback((next: string) => {
+  const updateToken = useCallback((next: string) => {
     latestToken.current = next;
     setToken(next);
   }, []);
+  const remember = useCallback(
+    (next: string) => {
+      sessionGeneration.current += 1;
+      updateToken(next);
+    },
+    [updateToken],
+  );
   const forget = useCallback(() => {
     remember("");
     setProfile(undefined);
@@ -59,14 +79,30 @@ export function useReaderSession() {
     };
   }, [remember]);
   const refresh = useCallback(
-    async (previous: string) => {
+    async (previous: string, generation: number) => {
+      if (sessionGeneration.current !== generation)
+        throw new Error("Account changed.");
       if (latestToken.current !== previous) return latestToken.current;
       try {
         const next = await renew();
-        if (latestToken.current === previous) remember(next.accessToken);
+        if (sessionGeneration.current !== generation)
+          throw new Error("Account changed.");
+        const identity = sessionIdentity(previous);
+        if (
+          previous !== next.accessToken &&
+          (!identity || identity !== sessionIdentity(next.accessToken))
+        ) {
+          forget();
+          setNotice(
+            "The account changed in another tab. Sign in again to continue.",
+          );
+          throw new Error("Account changed.");
+        }
+        if (latestToken.current === previous) updateToken(next.accessToken);
         return latestToken.current;
       } catch (e) {
         if (
+          sessionGeneration.current === generation &&
           latestToken.current === previous &&
           e instanceof ApiError &&
           e.status === 401
@@ -77,16 +113,19 @@ export function useReaderSession() {
         throw e;
       }
     },
-    [forget, remember],
+    [forget, updateToken],
   );
   const withSession: WithSession = useCallback(
     async (operation) => {
       const previous = latestToken.current;
+      const generation = sessionGeneration.current;
       try {
         return await operation(previous);
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 401)) throw error;
-        return operation(await refresh(previous));
+        const next = await refresh(previous, generation);
+        if (sessionGeneration.current !== generation) throw error;
+        return operation(next);
       }
     },
     [refresh],
@@ -95,7 +134,7 @@ export function useReaderSession() {
     if (!token) return;
     const timer = window.setInterval(
       () => {
-        void refresh(token).catch(() => {});
+        void refresh(token, sessionGeneration.current).catch(() => {});
       },
       8 * 60 * 1000,
     );

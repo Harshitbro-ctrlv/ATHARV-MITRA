@@ -33,12 +33,14 @@ def exercise(browser):
     conversation = {"id": CONVERSATION_ID, "title": "", "turns": []}
     signed_in = False
     google_enabled = False
+    account_switched = False
+    switched_chat_requests = 0
     bookmark = False
     fail_next_chat = True
     media_uploads = 0
 
     def api(route):
-        nonlocal signed_in, bookmark, fail_next_chat, media_uploads
+        nonlocal signed_in, bookmark, fail_next_chat, media_uploads, switched_chat_requests
         request = route.request
         path = urlsplit(request.url).path.removeprefix("/api/v1")
         method = request.method
@@ -55,7 +57,7 @@ def exercise(browser):
             reply({"service": "atharv-mitra", "status": "ok"})
         elif path == "/auth/refresh":
             if signed_in:
-                reply({"accessToken": "fixture-token"})
+                reply({"accessToken": "different-account-token" if account_switched else "fixture-token"})
             else:
                 fail(401, "Sign in first")
         elif path == "/auth/google/challenge":
@@ -84,6 +86,10 @@ def exercise(browser):
                 profile.update(request.post_data_json)
             reply(profile)
         elif path == "/chat":
+            if account_switched:
+                switched_chat_requests += 1
+                fail(401, "Session changed")
+                return
             if fail_next_chat:
                 fail_next_chat = False
                 fail(503, "The knowledge service is temporarily unavailable.")
@@ -378,6 +384,12 @@ def exercise(browser):
     expect(button("Continue with Google")).to_have_attribute("data-google-theme", "outline")
     button("Continue with Google").click()
     expect(page.locator("#reader-question")).to_be_visible()
+    account_switched = True
+    page.locator("#reader-question").fill("Private draft")
+    page.locator(".rd-composer-send").click()
+    expect(page.get_by_role("heading", name="Reader sign in")).to_be_visible()
+    expect(page.get_by_text("The account changed in another tab.", exact=False)).to_be_visible()
+    assert switched_chat_requests == 1
     assert not errors, errors
     context.close()
     print(f"PASS workspace regression and layout checks at {len(VIEWPORTS)} viewport sizes")

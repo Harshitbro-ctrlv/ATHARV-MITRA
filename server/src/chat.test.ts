@@ -369,3 +369,16 @@ test(
     assert.equal((await request("/feedback", "POST", feedback)).status, 404);
   },
 );
+
+test("standalone greetings skip retrieval and return a friendly reply", async () => {
+  for (const [question, language] of [
+    ["Hi!", "en"],
+    ["नमस्ते।", "hi"],
+  ] as const) {
+    const result = await answerQuestion(question, language, async () => {
+      assert.fail("A greeting should not query the library");
+    });
+    assert.equal(result.kind, "greeting");
+    assert.deepEqual(result.sources, []);
+  }
+});

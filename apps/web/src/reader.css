@@ -1345,3 +1345,42 @@
     display: inline-flex;
   }
 }
+
+.rd-workspace-header .rd-chat-header-actions .rd-mobile-voice {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  align-items: center;
+  background: transparent;
+}
+.rd-workspace-header .rd-chat-header-actions .rd-mobile-voice:hover {
+  background: var(--tint);
+}
+.rd-conversation .rd-turn {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .rd-conversation .rd-thread-inner {
+    padding-block: 16px 10px;
+  }
+  .rd-conversation .rd-turn {
+    margin-block: 18px;
+  }
+  .rd-conversation .rd-turn:last-of-type {
+    margin-bottom: 0;
+  }
+  .rd-conversation .rd-question {
+    padding: 9px 12px;
+  }
+  .rd-conversation .rd-answer {
+    line-height: 1.6;
+  }
+  .rd-conversation .rd-feedback {
+    gap: 4px 8px;
+  }
+  .rd-education {
+    padding-inline: 6px;
+  }
+}

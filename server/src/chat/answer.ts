@@ -30,6 +30,19 @@ export async function answerQuestion(
   const risk = classifyRequest(searchQuery);
   if (risk !== "knowledge" && risk !== "wellness")
     return { kind: risk, answer: safetyReply(risk, language), sources: [] };
+  if (
+    /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|namaste|नमस्ते|नमस्कार)[\s!.।]*$/iu.test(
+      query.trim(),
+    )
+  )
+    return {
+      kind: "greeting",
+      answer:
+        language === "hi"
+          ? "नमस्ते! आयुर्वेद, रोज़मर्रा की सेहत या वैदिक स्रोतों के बारे में आप क्या जानना चाहते हैं?"
+          : "Hello! What would you like to explore about Ayurveda, everyday wellbeing, or the Vedic sources?",
+      sources: [],
+    };
   const passages = (await retrieve(searchQuery))
     .filter((p) => p.text.trim() && safeEvidence(p.text))
     .slice(0, 5);

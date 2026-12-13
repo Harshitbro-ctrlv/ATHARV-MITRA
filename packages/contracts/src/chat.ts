@@ -11,6 +11,7 @@ export const chatKindSchema = z.enum([
   "extractive",
   "assisted",
   "insufficient",
+  "greeting",
   "emergency",
   "medical",
   "unsupported",
