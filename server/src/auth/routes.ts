@@ -7,10 +7,11 @@ import { Router, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createHash, randomBytes } from "node:crypto";
 import { hash, compare } from "bcryptjs";
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, jwtVerify, createRemoteJWKSet } from "jose";
 import { MongoServerError, ObjectId } from "mongodb";
 import { loginSchema, registerSchema, profileSchema } from "@atharv/contracts";
-import type { Database } from "./database";
+import { z } from "zod";
+import type { Database, User } from "./database";
 
 export function fail(
   res: Response,
@@ -24,6 +25,11 @@ const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
 const cookie = "atharv_refresh";
+const googleKeys = createRemoteJWKSet(
+  new URL("https://www.googleapis.com/oauth2/v3/certs"),
+);
+const googleInput = z.object({ credential: z.string().min(1).max(8192) });
+const googleEmail = z.email().max(254);
 const sessionDuration = 7 * 24 * 3600 * 1000;
 export function accountRoutes(
   db: Database,
@@ -94,15 +100,13 @@ export function accountRoutes(
     res.status(201).json({ success: true, data: { name, email } });
   });
   routes.use(recoveryRoutes(db, webOrigin));
-  routes.post(["/auth/login", "/auth/mobile/login"], async (req, res) => {
-    const input = loginSchema.safeParse(req.body);
-    if (!input.success)
-      return fail(res, 400, "INVALID_INPUT", "Invalid login fields");
-    const user = await db.users.findOne({ email: input.data.email });
-    if (!user || !(await compare(input.data.password, user.passwordHash)))
-      return fail(res, 401, "INVALID_LOGIN", "Email or password is incorrect");
-    const token = newToken(),
-      expiresAt = new Date(Date.now() + sessionDuration);
+  async function startSession(
+    res: Response,
+    user: User & { _id: ObjectId },
+    mobile = false,
+  ) {
+    const token = newToken();
+    const expiresAt = new Date(Date.now() + sessionDuration);
     const session = await db.sessions.insertOne({
       userId: user._id,
       passwordVersion: user.passwordVersion ?? 0,
@@ -110,14 +114,135 @@ export function accountRoutes(
       expiresAt,
     });
     const accessToken = await issue(user._id, session.insertedId);
-    if (req.path.includes("/mobile/"))
+    if (mobile)
       return res.json({
         success: true,
         data: { accessToken, refreshToken: token },
       });
-    res
+    return res
       .cookie(cookie, token, { ...options, expires: expiresAt })
       .json({ success: true, data: { accessToken } });
+  }
+
+  const googleClient = process.env.GOOGLE_WEB_CLIENT_ID?.trim();
+  const googleCookie = "atharv_google_nonce";
+  const googleCookieOptions = { ...options, path: "/api/v1/auth/google" };
+  routes.post("/auth/google/challenge", (req, res) => {
+    if (!googleClient)
+      return fail(
+        res,
+        404,
+        "GOOGLE_DISABLED",
+        "Google sign-in is unavailable.",
+      );
+    if (req.headers.origin !== webOrigin)
+      return fail(res, 403, "ORIGIN", "Origin is not permitted");
+    const nonce = newToken();
+    return res
+      .cookie(googleCookie, digest(nonce), {
+        ...googleCookieOptions,
+        maxAge: 600_000,
+      })
+      .json({ success: true, data: { clientId: googleClient, nonce } });
+  });
+  routes.post("/auth/google", async (req, res) => {
+    if (!googleClient)
+      return fail(
+        res,
+        404,
+        "GOOGLE_DISABLED",
+        "Google sign-in is unavailable.",
+      );
+    if (req.headers.origin !== webOrigin)
+      return fail(res, 403, "ORIGIN", "Origin is not permitted");
+    const input = googleInput.safeParse(req.body);
+    const challenge = req.headers.cookie
+      ?.split(";")
+      .map((value) => value.trim())
+      .find((value) => value.startsWith(googleCookie + "="))
+      ?.slice(googleCookie.length + 1);
+    if (!input.success || !challenge)
+      return fail(
+        res,
+        400,
+        "GOOGLE_CHALLENGE",
+        "Restart Google sign-in and try again.",
+      );
+    const verified = await jwtVerify(input.data.credential, googleKeys, {
+      issuer: ["https://accounts.google.com", "accounts.google.com"],
+      audience: googleClient,
+      algorithms: ["RS256"],
+      requiredClaims: ["sub", "nonce", "exp", "iat"],
+      maxTokenAge: "10 minutes",
+    }).catch(() => null);
+    const claims = verified?.payload;
+    if (
+      !claims?.sub ||
+      typeof claims.nonce !== "string" ||
+      digest(claims.nonce) !== challenge
+    )
+      return fail(
+        res,
+        401,
+        "GOOGLE_INVALID",
+        "Google sign-in could not be verified. Try again.",
+      );
+    res.clearCookie(googleCookie, googleCookieOptions);
+    const existing = await db.users.findOne({ googleSubject: claims.sub });
+    if (existing) return startSession(res, existing);
+    const email = googleEmail.safeParse(
+      typeof claims.email === "string" ? claims.email.toLowerCase() : "",
+    );
+    if (
+      !email.success ||
+      claims.email_verified !== true ||
+      (!email.data.endsWith("@gmail.com") && typeof claims.hd !== "string")
+    )
+      return fail(
+        res,
+        403,
+        "GOOGLE_EMAIL",
+        "Use a Gmail or Google Workspace account, or register with email.",
+      );
+    const user: User & { _id: ObjectId } = {
+      _id: new ObjectId(),
+      googleSubject: claims.sub,
+      email: email.data,
+      name:
+        (typeof claims.name === "string"
+          ? claims.name.trim().slice(0, 100)
+          : "") ||
+        email.data.split("@")[0] ||
+        "Reader",
+      passwordHash: await hash(newToken(), 12),
+      role: "user",
+      preferredLanguage: "en",
+      createdAt: new Date(),
+    };
+    try {
+      await db.users.insertOne(user);
+    } catch (error) {
+      if (!(error instanceof MongoServerError) || error.code !== 11000)
+        throw error;
+      const concurrent = await db.users.findOne({ googleSubject: claims.sub });
+      if (concurrent) return startSession(res, concurrent);
+      return fail(
+        res,
+        409,
+        "GOOGLE_ACCOUNT_EXISTS",
+        "An account already uses this email. Sign in with your existing password.",
+      );
+    }
+    return startSession(res, user);
+  });
+  routes.post(["/auth/login", "/auth/mobile/login"], async (req, res) => {
+    const input = loginSchema.safeParse(req.body);
+    if (!input.success)
+      return fail(res, 400, "INVALID_INPUT", "Invalid login fields");
+    const user = await db.users.findOne({ email: input.data.email });
+    if (!user || !(await compare(input.data.password, user.passwordHash)))
+      return fail(res, 401, "INVALID_LOGIN", "Email or password is incorrect");
+    return startSession(res, user, req.path.includes("/mobile/"));
   });
   function readCookie(header: string | undefined) {
     return (

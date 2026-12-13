@@ -18,12 +18,15 @@ import {
   Waves,
 } from "lucide-react";
 import {
+  accountRequest,
+  authAccessSchema,
   accounts,
   registerSchema,
   loginSchema,
   type ConversationSummary,
 } from "@atharv/contracts";
 import { apiBase } from "./api";
+import GoogleSignIn from "./GoogleSignIn";
 import LibrarySearch from "./LibrarySearch";
 import ReaderConversation from "./ReaderConversation";
 import { Passage, useBookmarks } from "./ReaderPassages";
@@ -349,9 +352,38 @@ export default function Account(props: AccountProps) {
   const [register, setRegister] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const signingIn = useRef(false);
+  async function signInWithGoogle(credential: string) {
+    if (signingIn.current || session.restoring) return;
+    signingIn.current = true;
+    setBusy(true);
+    session.setNotice("");
+    try {
+      const login = await accountRequest(
+        apiBase,
+        "/auth/google",
+        "POST",
+        authAccessSchema,
+        { credential },
+      );
+      const profile = await accounts.profile(apiBase, login.accessToken);
+      session.remember(login.accessToken);
+      session.setProfile(profile);
+    } catch (error) {
+      session.setNotice(
+        readerError(error, "Google sign-in could not be completed. Try again."),
+      );
+      setGoogleAttempt((value) => value + 1);
+    } finally {
+      signingIn.current = false;
+      setBusy(false);
+    }
+  }
+  const [googleAttempt, setGoogleAttempt] = useState(0);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || session.restoring) return;
+    if (signingIn.current || session.restoring) return;
+    signingIn.current = true;
     session.setNotice("");
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email")).trim(),
@@ -391,6 +423,7 @@ export default function Account(props: AccountProps) {
           : readerError(e, "Couldn’t reach the account service. Try again."),
       );
     } finally {
+      signingIn.current = false;
       setBusy(false);
     }
   }
@@ -456,6 +489,11 @@ export default function Account(props: AccountProps) {
             {register ? "Create account" : "Sign in"}
           </button>
         </form>
+        <GoogleSignIn
+          key={googleAttempt}
+          disabled={busy}
+          onCredential={(credential) => void signInWithGoogle(credential)}
+        />
         <div className="rd-auth-links">
           <button
             className="rd-text-button"

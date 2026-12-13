@@ -55,6 +55,11 @@ export const userProfileSchema = identitySchema.extend({
   preferredLanguage: z.enum(["en", "hi"]),
 });
 export const emptyResultSchema = z.null();
+export const authAccessSchema = z.object({ accessToken: z.string() });
+export const googleChallengeSchema = z.object({
+  clientId: z.string(),
+  nonce: z.string(),
+});
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -113,17 +118,11 @@ export const accounts = {
       base,
       "/auth/login",
       "POST",
-      z.object({ accessToken: z.string() }),
+      authAccessSchema,
       loginSchema.parse(input),
     ),
   refresh: (base: string) =>
-    accountRequest(
-      base,
-      "/auth/refresh",
-      "POST",
-      z.object({ accessToken: z.string() }),
-      {},
-    ),
+    accountRequest(base, "/auth/refresh", "POST", authAccessSchema, {}),
   profile: (base: string, token: string) =>
     accountRequest(
       base,

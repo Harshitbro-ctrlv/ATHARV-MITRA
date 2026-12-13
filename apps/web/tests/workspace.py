@@ -32,6 +32,7 @@ def exercise(browser):
                "preferredLanguage": "en"}
     conversation = {"id": CONVERSATION_ID, "title": "", "turns": []}
     signed_in = False
+    google_enabled = False
     bookmark = False
     fail_next_chat = True
     media_uploads = 0
@@ -57,6 +58,15 @@ def exercise(browser):
                 reply({"accessToken": "fixture-token"})
             else:
                 fail(401, "Sign in first")
+        elif path == "/auth/google/challenge":
+            if google_enabled:
+                reply({"clientId": "fixture.apps.googleusercontent.com", "nonce": "fixture-nonce"})
+            else:
+                fail(404, "Google sign-in is unavailable.")
+        elif path == "/auth/google":
+            assert request.post_data_json == {"credential": "fixture-google-token"}
+            signed_in = True
+            reply({"accessToken": "fixture-token"})
         elif path == "/auth/register":
             assert request.post_data_json["name"] == profile["name"]
             reply(profile)
@@ -284,6 +294,27 @@ def exercise(browser):
     button("Menu").click()
     button("Sign out").click()
     expect(page.get_by_role("heading", name="Reader sign in")).to_be_visible()
+    google_enabled = True
+    context.route("https://accounts.google.com/gsi/client", lambda route: route.fulfill(
+        content_type="application/javascript",
+        body="""
+            window.google = {accounts: {id: {
+                initialize(options) {
+                    if (options.nonce !== "fixture-nonce") throw new Error("Missing nonce");
+                    this.callback = options.callback;
+                },
+                renderButton(container) {
+                    const button = document.createElement("button");
+                    button.textContent = "Continue with Google";
+                    button.onclick = () => this.callback({credential: "fixture-google-token"});
+                    container.appendChild(button);
+                }
+            }}};
+        """,
+    ))
+    page.reload()
+    button("Continue with Google").click()
+    expect(page.locator("#reader-question")).to_be_visible()
     assert not errors, errors
     context.close()
     print(f"PASS workspace regression and layout checks at {len(VIEWPORTS)} viewport sizes")

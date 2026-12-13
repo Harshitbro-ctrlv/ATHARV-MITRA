@@ -3,6 +3,7 @@ export interface User {
   name: string;
   email: string;
   passwordHash: string;
+  googleSubject?: string;
   reset?: { hash: string; expiresAt: Date };
   passwordVersion?: number;
   deletionRequestedAt?: Date;
@@ -31,6 +32,7 @@ export async function openDatabase(uri: string) {
         .collection("bookmarks")
         .createIndex({ userId: 1, passageId: 1 }, { unique: true }),
       users.createIndex({ email: 1 }, { unique: true }),
+      users.createIndex({ googleSubject: 1 }, { unique: true, sparse: true }),
       sessions.createIndex({ refreshHash: 1 }, { unique: true }),
       sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
       sessions.createIndex({ userId: 1 }),
