@@ -29,7 +29,7 @@ import ReaderConversation from "./ReaderConversation";
 import { Passage, useBookmarks } from "./ReaderPassages";
 import ReaderSettings from "./ReaderSettings";
 import { readerError, useReaderSession } from "./readerSession";
-import { ThemeSelect } from "./theme";
+import { ThemeToggle } from "./theme";
 import "./reader.css";
 
 const readerViews = {
@@ -241,7 +241,7 @@ function Dashboard({
             <Menu size={18} aria-hidden="true" /> Menu
           </button>
           <span className="rd-workspace-title">{readerViews[current]}</span>
-          <ThemeSelect />
+          <ThemeToggle />
           <button
             className="rd-outline rd-mobile-new"
             aria-label="New chat"

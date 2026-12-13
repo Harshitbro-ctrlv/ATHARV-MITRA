@@ -1,4 +1,4 @@
-import { Sun, Moon, Monitor } from "lucide-react";
+import { Sun, Moon } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -9,9 +9,9 @@ import {
 
 type Theme = "system" | "light" | "dark";
 const ThemeContext = createContext<{
-  choice: Theme;
+  dark: boolean;
   setChoice: (value: Theme) => void;
-}>({ choice: "system", setChoice: () => {} });
+}>({ dark: false, setChoice: () => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [choice, setChoice] = useState<Theme>(() => {
@@ -23,45 +23,45 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
     return "system";
   });
+  const [systemDark, setSystemDark] = useState(
+    () => matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  const dark = choice === "dark" || (choice === "system" && systemDark);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      document.documentElement.dataset.theme =
-        choice === "system" ? (media.matches ? "dark" : "light") : choice;
-    };
+    const apply = () => setSystemDark(media.matches);
     apply();
     media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
     try {
       localStorage.setItem("reading-theme", choice);
     } catch {
       /* Keep the current theme for this tab. */
     }
-    return () => media.removeEventListener("change", apply);
-  }, [choice]);
+  }, [choice, dark]);
   return (
-    <ThemeContext.Provider value={{ choice, setChoice }}>
+    <ThemeContext.Provider value={{ dark, setChoice }}>
       {children}
     </ThemeContext.Provider>
   );
 }
 
-export function ThemeSelect() {
-  const { choice, setChoice } = useContext(ThemeContext);
-  const Icon = choice === "light" ? Sun : choice === "dark" ? Moon : Monitor;
+export function ThemeToggle() {
+  const { dark, setChoice } = useContext(ThemeContext);
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <span className="theme-control">
-      <Icon aria-hidden="true" size={16} />
-      <select
-        className="theme-select"
-        aria-label="Color theme"
-        title="Color theme"
-        value={choice}
-        onChange={(event) => setChoice(event.target.value as Theme)}
-      >
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
-    </span>
+    <button
+      type="button"
+      className="theme-toggle"
+      aria-label={label}
+      title={label}
+      onClick={() => setChoice(dark ? "light" : "dark")}
+    >
+      <Sun className="theme-sun" size={20} aria-hidden="true" />
+      <Moon className="theme-moon" size={20} aria-hidden="true" />
+    </button>
   );
 }

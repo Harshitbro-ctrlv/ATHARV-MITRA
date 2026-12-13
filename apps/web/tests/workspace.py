@@ -259,7 +259,11 @@ def exercise(browser):
     capture("desktop-library")
 
     navigate("Settings")
-    page.get_by_label("Color theme").select_option("dark")
+    button("Switch to dark mode").click()
+    expect(button("Switch to light mode")).to_be_visible()
+    button("Switch to light mode").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    button("Switch to dark mode").click()
     page.get_by_label("Answer language").select_option("hi")
     button("Save changes").click()
     expect(page.get_by_text("Reader settings saved.")).to_be_visible()

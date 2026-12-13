@@ -541,10 +541,6 @@
   min-width: 0;
   font-weight: 650;
 }
-.rd-workspace-header .theme-select {
-  width: auto;
-  margin-inline-start: auto;
-}
 .rd-dashboard .rd-content {
   flex: 1;
   min-height: 0;

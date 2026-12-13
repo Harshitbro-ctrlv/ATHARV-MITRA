@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { getHealth } from "@atharv/contracts";
 import { useReaderSession } from "./readerSession";
-import { ThemeProvider, ThemeSelect } from "./theme";
+import { ThemeProvider, ThemeToggle } from "./theme";
 import "./style.css";
 
 function Library() {
@@ -86,7 +86,7 @@ function Library() {
               <button onClick={() => show("guide")}>Reading guide</button>
             </nav>
             <div className="tools">
-              <ThemeSelect />
+              <ThemeToggle />
               <a className="reader" href="#reader">
                 Sign in
               </a>

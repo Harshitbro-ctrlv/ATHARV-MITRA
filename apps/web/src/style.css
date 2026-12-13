@@ -619,21 +619,6 @@ dialog li {
   --tint: #39291e;
   --accent: #eabf70;
 }
-.theme-select {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 6px 8px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  font: inherit;
-  font-size: 0.875rem;
-}
-.theme-select:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
-}
 .hero {
   border-radius: 18px;
 }
@@ -691,27 +676,36 @@ dialog li {
   color: #392415;
 }
 
-.theme-control {
-  display: inline-flex;
-  align-items: center;
-  position: relative;
+.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
 }
-.theme-control svg {
-  position: absolute;
-  inset-inline-start: 10px;
-  pointer-events: none;
+.theme-toggle:hover {
+  background: var(--tint);
 }
-.theme-control .theme-select {
-  padding-inline-start: 32px;
+.theme-toggle svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity 180ms ease,
+    transform 250ms ease;
 }
-.rd-workspace-header .theme-control {
+.theme-moon,
+[data-theme="dark"] .theme-sun {
+  opacity: 0;
+  transform: rotate(-75deg) scale(0.55);
+}
+[data-theme="dark"] .theme-moon {
+  opacity: 1;
+  transform: none;
+}
+.rd-workspace-header .theme-toggle {
   margin-inline-start: auto;
 }
-@media (max-width: 360px) {
-  .theme-control svg {
-    display: none;
-  }
-  .theme-control .theme-select {
-    padding-inline-start: 8px;
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle svg {
+    transition: none;
   }
 }
