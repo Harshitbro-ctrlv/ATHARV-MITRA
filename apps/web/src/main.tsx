@@ -80,9 +80,7 @@ function Library() {
               Atharv Mitra
             </a>
             <nav aria-label="Library navigation">
-              <a className={reader ? "" : "current"} href="#workspace">
-                Library
-              </a>
+              <a href={reader ? "#workspace" : "#collection"}>Library</a>
               <button onClick={() => show("guide")}>Reading guide</button>
             </nav>
             <div className="tools">
@@ -97,7 +95,13 @@ function Library() {
       <main
         id="workspace"
         tabIndex={-1}
-        className={authenticated ? "workspace-main" : undefined}
+        className={
+          authenticated
+            ? "workspace-main"
+            : !workspace
+              ? "public-landing"
+              : undefined
+        }
       >
         {workspace ? (
           <Suspense fallback={<p role="status">Opening workspace…</p>}>
@@ -111,25 +115,29 @@ function Library() {
         ) : (
           <>
             <section className="hero">
-              <img
-                className="tree"
-                src="/art/banyan.webp"
-                alt=""
-                fetchPriority="high"
-              />
               <div className="heroCopy">
                 <h1>Ayurvedic wisdom for everyday wellbeing</h1>
                 <p className="lede">
-                  Explore traditional Ayurvedic home practices for everyday
-                  concerns like digestion and seasonal discomfort, and discover
-                  the wisdom of India's Vedic heritage.
+                  Explore traditional Ayurvedic home practices and the Vedic
+                  sources behind them. Start with a question about digestion,
+                  seasonal discomfort, or everyday wellbeing.
                 </p>
-                <a className="gold" href="#reader">
-                  Start exploring <span aria-hidden="true">→</span>
-                </a>
-                <a className="hero-library" href="#reader/library">
-                  Browse the library
-                </a>
+                <div className="hero-actions">
+                  <a className="gold" href="#reader">
+                    Start exploring <span aria-hidden="true">→</span>
+                  </a>
+                  <a className="hero-library" href="#reader/library">
+                    Browse the library
+                  </a>
+                </div>
+              </div>
+              <div className="landing-art">
+                <img
+                  className="tree"
+                  src="/art/banyan.webp"
+                  alt=""
+                  fetchPriority="high"
+                />
               </div>
             </section>
             <Explore />

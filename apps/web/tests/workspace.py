@@ -152,6 +152,8 @@ def exercise(browser):
 
     page.goto(ORIGIN)
     expect(page.get_by_role("heading", name="Ayurvedic wisdom for everyday wellbeing")).to_be_visible()
+    expect(page.locator(".landing-art img")).to_have_attribute("src", "/art/banyan.webp")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     capture("mobile-landing")
     page.set_viewport_size({"width": 1440, "height": 900})
     capture("desktop-landing")
