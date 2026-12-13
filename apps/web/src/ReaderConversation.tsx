@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   accountRequest,
   chatResultSchema,
@@ -8,18 +16,25 @@ import {
   type ChatTurn,
   type ConversationSummary,
 } from "@atharv/contracts";
+import { ImagePlus, Mic } from "lucide-react";
 import { apiBase } from "./api";
 import { Passage, type Bookmarks } from "./ReaderPassages";
 import { readerError, type WithSession } from "./readerSession";
+
+const Answer = lazy(() => import("./Answer"));
 
 type Rating = "up" | "down";
 type ReaderConversationProps = {
   history: boolean;
   visible: boolean;
-  openChat: () => void;
+  openChat: (id?: string) => void;
+  selectedId?: string;
   language: "en" | "hi";
   run: WithSession;
   bookmarks: Bookmarks;
+  newChatRequest: number;
+  onRecent: (items: ConversationSummary[]) => void;
+  openMedia: (mode: "image" | "voice") => void;
 };
 const startingPoints = [
   {
@@ -43,11 +58,17 @@ export default function ReaderConversation({
   history,
   visible,
   openChat,
+  selectedId,
   language,
   run,
   bookmarks,
+  newChatRequest,
+  onRecent,
+  openMedia,
 }: ReaderConversationProps) {
   const [conversation, setConversation] = useState<ConversationSummary>();
+  const [query, setQuery] = useState("");
+  const drafts = useRef(new Map<string, string>());
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState("");
@@ -60,9 +81,13 @@ export default function ReaderConversation({
   const [editing, setEditing] = useState<ConversationSummary>();
   const [deleting, setDeleting] = useState<ConversationSummary>();
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  const pendingNew = useRef(0);
   const deleteDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!visible || !history) return;
+    if (!visible) return;
     let active = true;
     setHistoryBusy(true);
     setHistoryError("");
@@ -91,14 +116,98 @@ export default function ReaderConversation({
     return () => {
       active = false;
     };
-  }, [visible, history, run, reload]);
+  }, [visible, run, reload]);
+  useEffect(() => {
+    onRecent(list);
+  }, [list, onRecent]);
+  const draftSnapshot = useRef({ id: conversation?.id, draft });
+  useLayoutEffect(() => {
+    draftSnapshot.current = { id: conversation?.id, draft };
+  }, [conversation?.id, draft]);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [detailAttempt, setDetailAttempt] = useState(0);
+  useEffect(() => {
+    if (!selectedId || selectedId === conversation?.id) {
+      setDetailBusy(false);
+      setDetailError("");
+      return;
+    }
+    if (busy) return;
+    let active = true;
+    setDetailBusy(true);
+    setDetailError("");
+    run((token) =>
+      accountRequest(
+        apiBase,
+        "/conversations/" + encodeURIComponent(selectedId),
+        "GET",
+        conversationDetailSchema,
+        undefined,
+        token,
+      ),
+    )
+      .then((detail) => {
+        if (!active) return;
+        drafts.current.set(
+          draftSnapshot.current.id ?? "",
+          draftSnapshot.current.draft,
+        );
+        setConversation({ id: detail.id, title: detail.title });
+        setTurns(detail.turns);
+        setDraft(drafts.current.get(detail.id) ?? "");
+        setReceipt("");
+        setError("");
+        follow.current = true;
+        setAwayFromBottom(false);
+      })
+      .catch((error) => {
+        if (active)
+          setDetailError(
+            readerError(error, "Couldn’t load this conversation."),
+          );
+      })
+      .finally(() => {
+        if (active) setDetailBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId, conversation?.id, run, detailAttempt, busy]);
   useEffect(() => {
     if (deleting) deleteDialog.current?.showModal();
   }, [deleting]);
-  function newChat() {
+  useLayoutEffect(() => {
+    const input = textarea.current;
+    if (!input || !visible || history) return;
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight + 2, 160) + "px";
+  }, [draft, visible, history]);
+  useLayoutEffect(() => {
+    if (follow.current && thread.current)
+      thread.current.scrollTop = thread.current.scrollHeight;
+  }, [turns, history, visible]);
+  useEffect(() => {
+    if (pendingNew.current === newChatRequest || busy) return;
+    pendingNew.current = newChatRequest;
+    drafts.current.set(conversation?.id ?? "", draft);
     setConversation(undefined);
     setTurns([]);
-    setDraft("");
+    setDraft(drafts.current.get("") ?? "");
+    setError("");
+    setReceipt("");
+    follow.current = true;
+    setAwayFromBottom(false);
+    requestAnimationFrame(() => textarea.current?.focus());
+  }, [newChatRequest, busy, conversation, draft]);
+  function newChat() {
+    if (busy) return;
+    drafts.current.set(conversation?.id ?? "", draft);
+    follow.current = true;
+    setAwayFromBottom(false);
+    setConversation(undefined);
+    setTurns([]);
+    setDraft(drafts.current.get("") ?? "");
     setError("");
     setReceipt("");
     openChat();
@@ -107,7 +216,14 @@ export default function ReaderConversation({
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || busy) return;
+    if (
+      !text ||
+      busy ||
+      detailBusy ||
+      detailError ||
+      (selectedId && selectedId !== conversation?.id)
+    )
+      return;
     setBusy(true);
     setError("");
     setReceipt("");
@@ -137,8 +253,15 @@ export default function ReaderConversation({
           kind: result.kind,
         },
       ]);
+      drafts.current.delete(conversation?.id ?? "");
       setDraft("");
       setReceipt("Answer received.");
+      if (
+        location.hash === "#reader" ||
+        location.hash === "#reader/chat" ||
+        !location.hash
+      )
+        openChat(result.conversationId);
       setReload((value) => value + 1);
     } catch (e) {
       setError(
@@ -165,11 +288,14 @@ export default function ReaderConversation({
           token,
         ),
       );
+      drafts.current.set(conversation?.id ?? "", draft);
       setConversation(item);
       setTurns(detail.turns);
-      setDraft("");
+      setDraft(drafts.current.get(item.id) ?? "");
+      follow.current = true;
+      setAwayFromBottom(false);
       setReceipt("");
-      openChat();
+      openChat(item.id);
     } catch (e) {
       setError(readerError(e, "Couldn’t open this conversation. Try again."));
     } finally {
@@ -220,6 +346,7 @@ export default function ReaderConversation({
           token,
         ),
       );
+      drafts.current.delete(deleting.id);
       setList((current) => current.filter((item) => item.id !== deleting.id));
       if (deleting.id === conversation?.id) {
         setConversation(undefined);
@@ -270,8 +397,12 @@ export default function ReaderConversation({
       setBusy(false);
     }
   }
+  const filtered = list.filter((item) =>
+    item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+  );
+  const hi = language === "hi";
   return (
-    <div hidden={!visible}>
+    <div hidden={!visible} className={history ? undefined : "rd-conversation"}>
       {history ? (
         <>
           <div className="rd-title-row">
@@ -280,6 +411,16 @@ export default function ReaderConversation({
               New conversation
             </button>
           </div>
+          {list.length > 0 && (
+            <label className="rd-history-search">
+              Search chats
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+          )}
           {historyBusy ? (
             <p role="status">Loading conversations…</p>
           ) : historyError ? (
@@ -296,9 +437,11 @@ export default function ReaderConversation({
             <p className="rd-intro">
               Your conversations appear here after you send a question.
             </p>
+          ) : filtered.length === 0 ? (
+            <p>No conversations match your search.</p>
           ) : (
             <ul className="rd-history-list">
-              {list.map((item) => (
+              {filtered.map((item) => (
                 <li key={item.id}>
                   {editing?.id === item.id ? (
                     <form className="rd-edit-title" onSubmit={rename}>
@@ -390,120 +533,231 @@ export default function ReaderConversation({
         </>
       ) : (
         <>
-          <div className="rd-title-row">
-            <h2>{conversation ? conversation.title : "Ask the Atharvaveda"}</h2>
-            {conversation && (
-              <button className="rd-outline" disabled={busy} onClick={newChat}>
-                New conversation
-              </button>
-            )}
-          </div>
-          {!turns.length && (
-            <>
-              <p className="rd-intro">
-                Explore a question through the library’s published passages.
-                Open the sources alongside each answer to read them in context.
-              </p>
-              <div className="rd-topics" aria-label="Suggested questions">
-                {startingPoints.map((point) => (
+          <div
+            className={"rd-thread" + (turns.length ? "" : " rd-thread-empty")}
+            ref={thread}
+            onScroll={(event) => {
+              const scroller = event.currentTarget;
+              follow.current =
+                scroller.scrollHeight -
+                  scroller.scrollTop -
+                  scroller.clientHeight <
+                96;
+              setAwayFromBottom(!follow.current);
+            }}
+          >
+            <div className="rd-thread-inner">
+              {detailBusy && <p role="status">Loading conversation…</p>}
+              {detailError && (
+                <p role="alert">
+                  {detailError}{" "}
+                  <button
+                    className="rd-text-button"
+                    onClick={() => setDetailAttempt((attempt) => attempt + 1)}
+                  >
+                    Retry
+                  </button>
+                </p>
+              )}
+              {!conversation && (
+                <span className="rd-chat-mark" aria-hidden="true">
+                  ✺
+                </span>
+              )}
+              <div className="rd-title-row">
+                <h2>
+                  {conversation
+                    ? conversation.title
+                    : hi
+                      ? "आप अथर्ववेद के बारे में क्या जानना चाहते हैं?"
+                      : "What would you like to explore?"}
+                </h2>
+                {conversation && (
                   <button
                     className="rd-outline"
-                    key={point.en}
                     disabled={busy}
-                    onClick={() => {
-                      setDraft(point[language]);
-                      textarea.current?.focus();
-                    }}
+                    onClick={newChat}
                   >
-                    {point.label}
+                    New conversation
                   </button>
-                ))}
+                )}
               </div>
-            </>
-          )}
-          {turns.map((turn) => (
-            <article className="rd-turn" key={turn.id}>
-              <h3 className="rd-question">{turn.text}</h3>
-              <p className="rd-response-label">
-                {turn.kind === "insufficient"
-                  ? "Evidence unavailable"
-                  : turn.kind === "emergency" ||
-                      turn.kind === "medical" ||
-                      turn.kind === "unsupported"
-                    ? "Safety guidance"
-                    : "Source-grounded answer"}
-              </p>
-              <p className="rd-answer" lang={turn.language}>
-                {turn.answer}
-              </p>
-              {turn.sources.length > 0 && (
-                <details className="rd-citations">
-                  <summary>Sources ({turn.sources.length})</summary>
-                  {turn.sources.map((passage) => (
-                    <Passage
-                      key={passage.id}
-                      passage={passage}
-                      bookmarks={bookmarks}
-                    />
-                  ))}
-                </details>
+              {!turns.length && (
+                <>
+                  <p className="rd-intro">
+                    {hi
+                      ? "अथर्ववेद पर प्रश्न पूछें और प्रकाशित स्रोत पढ़ें।"
+                      : "Ask about the Atharvaveda and read the published passages behind the answers."}
+                  </p>
+                  <div className="rd-topics" aria-label="Suggested questions">
+                    {startingPoints.map((point) => (
+                      <button
+                        className="rd-outline"
+                        key={point.en}
+                        disabled={busy}
+                        onClick={() => {
+                          setDraft(point[language]);
+                          textarea.current?.focus();
+                        }}
+                      >
+                        {hi ? point.hi : point.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
-              <div
-                className="rd-feedback"
-                role="group"
-                aria-label={"Rate the answer to " + turn.text}
+              {turns.map((turn) => (
+                <article className="rd-turn" key={turn.id}>
+                  <h3 className="rd-question">{turn.text}</h3>
+                  <p className="rd-response-label">
+                    {turn.kind === "insufficient"
+                      ? "Evidence unavailable"
+                      : turn.kind === "emergency" ||
+                          turn.kind === "medical" ||
+                          turn.kind === "unsupported"
+                        ? "Safety guidance"
+                        : "Source-grounded answer"}
+                  </p>
+                  <div className="rd-answer" lang={turn.language}>
+                    {turn.kind === "assisted" ? (
+                      <Suspense fallback={<p>{turn.answer}</p>}>
+                        <Answer text={turn.answer} />
+                      </Suspense>
+                    ) : (
+                      <p>{turn.answer}</p>
+                    )}
+                  </div>
+                  {turn.sources.length > 0 && (
+                    <details className="rd-citations">
+                      <summary>Sources ({turn.sources.length})</summary>
+                      {turn.sources.map((passage) => (
+                        <Passage
+                          key={passage.id}
+                          passage={passage}
+                          bookmarks={bookmarks}
+                        />
+                      ))}
+                    </details>
+                  )}
+                  <div
+                    className="rd-feedback"
+                    role="group"
+                    aria-label={"Rate the answer to " + turn.text}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void copyAnswer(turn.answer)}
+                    >
+                      Copy answer
+                    </button>
+                    <span>Was this helpful?</span>
+                    <button
+                      disabled={busy}
+                      aria-pressed={turn.rating === "up"}
+                      onClick={() => void rate(turn.id, "up")}
+                    >
+                      Yes
+                    </button>
+                    <button
+                      disabled={busy}
+                      aria-pressed={turn.rating === "down"}
+                      onClick={() => void rate(turn.id, "down")}
+                    >
+                      No
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+          <div className="rd-composer-dock">
+            {awayFromBottom && (
+              <button
+                className="rd-outline rd-jump"
+                onClick={() => {
+                  if (thread.current)
+                    thread.current.scrollTop = thread.current.scrollHeight;
+                }}
               >
+                Latest response
+              </button>
+            )}
+            <form className="rd-composer" onSubmit={send} aria-busy={busy}>
+              <label className="rd-sr-only" htmlFor="reader-question">
+                {hi
+                  ? "आपका प्रश्न"
+                  : turns.length
+                    ? "Ask a follow-up"
+                    : "Your question"}
+              </label>
+              <textarea
+                id="reader-question"
+                ref={textarea}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                maxLength={2000}
+                rows={1}
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== "Enter" ||
+                    event.shiftKey ||
+                    event.nativeEvent.isComposing ||
+                    event.keyCode === 229 ||
+                    !matchMedia("(pointer: fine)").matches
+                  )
+                    return;
+                  event.preventDefault();
+                  if (!busy && draft.trim())
+                    event.currentTarget.form?.requestSubmit();
+                }}
+                placeholder={
+                  language === "hi" ? "अपना प्रश्न लिखें…" : "Ask Atharv Mitra…"
+                }
+                readOnly={busy || detailBusy || Boolean(detailError)}
+                required
+              />
+              <div className="rd-composer-foot">
+                <div className="rd-composer-tools">
+                  <button
+                    type="button"
+                    className="rd-text-button"
+                    onClick={() => openMedia("image")}
+                  >
+                    <ImagePlus size={18} aria-hidden="true" />{" "}
+                    {hi ? "चित्र" : "Image"}
+                  </button>
+                  <button
+                    type="button"
+                    className="rd-text-button"
+                    onClick={() => openMedia("voice")}
+                  >
+                    <Mic size={18} aria-hidden="true" /> {hi ? "आवाज़" : "Voice"}
+                  </button>
+                </div>
+                {draft.length >= 1800 && (
+                  <small>{draft.length.toLocaleString()} / 2,000</small>
+                )}
                 <button
-                  type="button"
-                  onClick={() => void copyAnswer(turn.answer)}
+                  className="rd-primary"
+                  disabled={
+                    busy || detailBusy || Boolean(detailError) || !draft.trim()
+                  }
                 >
-                  Copy answer
-                </button>
-                <span>Was this helpful?</span>
-                <button
-                  disabled={busy}
-                  aria-pressed={turn.rating === "up"}
-                  onClick={() => void rate(turn.id, "up")}
-                >
-                  Yes
-                </button>
-                <button
-                  disabled={busy}
-                  aria-pressed={turn.rating === "down"}
-                  onClick={() => void rate(turn.id, "down")}
-                >
-                  No
+                  {busy ? (hi ? "भेज रहे हैं…" : "Sending…") : hi ? "भेजें" : "Send"}
                 </button>
               </div>
-            </article>
-          ))}
-          <form className="rd-composer" onSubmit={send}>
-            <label htmlFor="reader-question">
-              {turns.length ? "Ask a follow-up" : "Your question"}
-            </label>
-            <textarea
-              id="reader-question"
-              ref={textarea}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              maxLength={2000}
-              rows={3}
-              placeholder={
-                language === "hi"
-                  ? "अपना प्रश्न लिखें…"
-                  : "What would you like to explore?"
-              }
-              readOnly={busy}
-              required
-            />
-            <div className="rd-composer-foot">
-              <span>Answer in {language === "hi" ? "Hindi" : "English"}</span>
-              <button className="rd-primary" disabled={busy || !draft.trim()}>
-                Send question
-              </button>
-            </div>
-          </form>
-          {busy && <p role="status">Working on your request…</p>}
+            </form>
+            {busy && (
+              <p className="rd-sr-only" role="status">
+                Working on your request…
+              </p>
+            )}
+            <p className="rd-education">
+              {hi
+                ? "शैक्षिक जानकारी। चिकित्सा सलाह के लिए चिकित्सक से संपर्क करें।"
+                : "Educational information. For medical advice, consult a qualified clinician."}
+            </p>
+          </div>
         </>
       )}
       <p className="rd-status" role="status">

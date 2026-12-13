@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { accountRequest, emptyResultSchema } from "@atharv/contracts";
 import { apiBase } from "./api";
+import { readerError } from "./readerSession";
 export default function Recovery() {
   const ref = useRef<HTMLDialogElement>(null);
   const [token, setToken] = useState(""),
@@ -15,6 +16,7 @@ export default function Recovery() {
       setMessage("");
       setDone(false);
       history.replaceState(null, "", "#reader");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
       if (!ref.current?.open) ref.current?.showModal();
     };
     open();
@@ -43,7 +45,7 @@ export default function Recovery() {
       );
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Recovery unavailable",
+        readerError(error, "Couldn’t reach the recovery service. Try again."),
       );
     } finally {
       setBusy(false);

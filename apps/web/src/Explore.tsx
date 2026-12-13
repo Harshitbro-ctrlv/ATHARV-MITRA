@@ -1,21 +1,23 @@
+import { ImagePlus, MessageCircle, Mic } from "lucide-react";
+
 const modes = [
   {
     id: "chat",
     title: "Ask a question",
     description: "Study a topic with passages and page references.",
-    icon: "¶",
+    icon: MessageCircle,
   },
   {
     id: "voice",
     title: "Speak your question",
     description: "Check the transcript before asking the library.",
-    icon: "◍",
+    icon: Mic,
   },
   {
     id: "image",
     title: "Explore an image",
     description: "Request a visual description with your consent.",
-    icon: "▧",
+    icon: ImagePlus,
   },
 ] as const;
 export function Explore() {
@@ -26,7 +28,7 @@ export function Explore() {
         {modes.map((mode) => (
           <a key={mode.id} href={"#reader/" + mode.id}>
             <span className="modeIcon" aria-hidden="true">
-              {mode.icon}
+              <mode.icon size={20} />
             </span>
             <h3>{mode.title}</h3>
             <p>{mode.description}</p>

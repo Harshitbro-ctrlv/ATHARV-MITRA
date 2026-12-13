@@ -78,7 +78,7 @@ footer {
   margin: auto;
 }
 .topbar,
-nav,
+.topbar nav,
 .tools,
 .brand,
 .dialogHead,
@@ -100,18 +100,18 @@ footer {
   font: 37px Georgia;
   color: var(--accent);
 }
-nav {
+.topbar nav {
   align-self: stretch;
   gap: 2rem;
 }
-nav a,
-nav button,
+.topbar nav a,
+.topbar nav button,
 .reader {
   font-size: 0.9rem;
   font-weight: 600;
 }
-nav a,
-nav button {
+.topbar nav a,
+.topbar nav button {
   display: grid;
   align-items: center;
   padding: 0;
@@ -390,7 +390,7 @@ dialog li {
   .topbar {
     gap: 4%;
   }
-  nav {
+  .topbar nav {
     gap: 1rem;
   }
   .shelf {
@@ -432,7 +432,7 @@ dialog li {
   .brand {
     font-size: 22px;
   }
-  nav {
+  .topbar nav {
     order: 3;
     width: 100%;
     gap: 1.5rem;
@@ -596,5 +596,81 @@ dialog li {
   }
   .modeGrid p {
     max-width: 100%;
+  }
+}
+
+:root {
+  --paper: #fafaf8;
+  --surface: #ffffff;
+  --sidebar: #f4f3ef;
+  --ink: #20264b;
+  --soft: #5b5d68;
+  --line: #deddd8;
+  --tint: #f0eade;
+  --accent: #765220;
+}
+:root[data-theme="dark"] {
+  --paper: #111318;
+  --surface: #191c23;
+  --sidebar: #15171d;
+  --ink: #f2f3f5;
+  --soft: #adb2bf;
+  --line: #3c414e;
+  --tint: #292d39;
+  --accent: #d9b66f;
+}
+.theme-select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 8px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.theme-select:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.hero {
+  border-radius: 18px;
+}
+.hero h1 {
+  font-size: clamp(2.5rem, 5vw, 4.75rem);
+  overflow-wrap: anywhere;
+}
+.hero-library {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block-start: 12px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: #fff8e7;
+}
+.heroCopy .gold {
+  margin-inline-end: 16px;
+}
+@media (max-width: 480px) {
+  .topbar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .topbar .brand {
+    white-space: normal;
+    min-width: 0;
+  }
+  .topbar .tools {
+    margin-left: 0;
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
   }
 }

@@ -89,14 +89,26 @@ export function Passage({
   passage: LibraryPassage;
   bookmarks: Bookmarks;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [copyStatus, setCopyStatus] = useState("");
   const saved = bookmarks.passages.some((item) => item.id === passage.id);
   return (
     <article className="rd-passage">
       <div className="rd-passage-heading">
-        <h4>{passage.title}</h4>
+        <strong>{passage.title}</strong>
         <span>PDF page {passage.page}</span>
       </div>
       <p lang={passage.language}>{passage.text}</p>
+      <button
+        className="rd-text-button"
+        type="button"
+        onClick={() => {
+          setCopyStatus("");
+          dialog.current?.showModal();
+        }}
+      >
+        View passage
+      </button>
       <button
         className="rd-text-button"
         type="button"
@@ -106,6 +118,41 @@ export function Passage({
       >
         {saved ? "Remove bookmark" : "Bookmark passage"}
       </button>
+      <dialog
+        ref={dialog}
+        className="rd-source-dialog"
+        aria-label={passage.title}
+      >
+        <div className="rd-title-row">
+          <strong>{passage.title}</strong>
+          <button
+            className="rd-outline"
+            type="button"
+            onClick={() => dialog.current?.close()}
+          >
+            Close
+          </button>
+        </div>
+        <p className="rd-intro">
+          PDF page {passage.page} · {passage.language}
+        </p>
+        <blockquote lang={passage.language}>{passage.text}</blockquote>
+        <button
+          className="rd-outline"
+          type="button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(passage.text);
+              setCopyStatus("Passage copied.");
+            } catch {
+              setCopyStatus("Select the passage text to copy it.");
+            }
+          }}
+        >
+          Copy passage
+        </button>
+        <p role="status">{copyStatus}</p>
+      </dialog>
     </article>
   );
 }

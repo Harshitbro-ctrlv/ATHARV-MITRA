@@ -8,6 +8,8 @@ const AdminPanel = lazy(() => import("./AdminPanel"));
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { getHealth } from "@atharv/contracts";
+import { useReaderSession } from "./readerSession";
+import { ThemeProvider, ThemeSelect } from "./theme";
 import "./style.css";
 
 function Library() {
@@ -18,19 +20,13 @@ function Library() {
     return () => window.removeEventListener("hashchange", changed);
   }, []);
   const reader =
-    route.startsWith("#reader") ||
+    route === "#reader" ||
+    route.startsWith("#reader/") ||
     route === "#recover" ||
     route.startsWith("#reset=");
-  const requested = route.split("/")[1];
-  const initialView =
-    requested === "voice" || requested === "image"
-      ? "media"
-      : requested === "library"
-        ? "library"
-        : "chat";
-  useEffect(() => {
-    if (reader) window.scrollTo({ top: 0, behavior: "instant" });
-  }, [reader, route]);
+  const session = useReaderSession();
+  const workspace = reader || (!route && Boolean(session.profile));
+  const authenticated = workspace && Boolean(session.profile);
   const [status, setStatus] = useState("Checking connection…");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -54,58 +50,56 @@ function Library() {
   }, [attempt]);
   const detail = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<"edition" | "guide">("edition");
-  const [dark, setDark] = useState(
-    () =>
-      localStorage.getItem("reading-theme") === "dark" ||
-      (!localStorage.getItem("reading-theme") &&
-        matchMedia("(prefers-color-scheme: dark)").matches),
-  );
   const show = (next: "edition" | "guide") => {
     setPanel(next);
     detail.current?.showModal();
   };
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("reading-theme", dark ? "dark" : "light");
-  }, [dark]);
   return (
     <>
-      <a className="skip" href="#workspace">
-        Skip to library
+      <a
+        className="skip"
+        href="#workspace"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("workspace")?.focus();
+        }}
+      >
+        Skip to main content
       </a>
-      <header>
-        <div className="topbar">
-          <a href="#workspace" className="brand">
-            <span className="seal" aria-hidden="true">
-              ✺
-            </span>{" "}
-            Atharv Mitra
-          </a>
-          <nav aria-label="Library navigation">
-            <a className={reader ? "" : "current"} href="#workspace">
-              Library
+      {!authenticated && (
+        <header>
+          <div className="topbar">
+            <a href="#workspace" className="brand">
+              <span className="seal" aria-hidden="true">
+                ✺
+              </span>{" "}
+              Atharv Mitra
             </a>
-            <button onClick={() => show("guide")}>Reading guide</button>
-          </nav>
-          <div className="tools">
-            <button
-              className="theme"
-              aria-label={dark ? "Use light theme" : "Use dark theme"}
-              onClick={() => setDark(!dark)}
-            >
-              {dark ? "☀" : "☾"}
-            </button>
-            <a className="reader" href="#reader">
-              Reader workspace
-            </a>
+            <nav aria-label="Library navigation">
+              <a className={reader ? "" : "current"} href="#workspace">
+                Library
+              </a>
+              <button onClick={() => show("guide")}>Reading guide</button>
+            </nav>
+            <div className="tools">
+              <ThemeSelect />
+              <a className="reader" href="#reader">
+                Sign in
+              </a>
+            </div>
           </div>
-        </div>
-      </header>
-      <main id="workspace">
-        {reader ? (
+        </header>
+      )}
+      <main
+        id="workspace"
+        tabIndex={-1}
+        className={authenticated ? "workspace-main" : undefined}
+      >
+        {workspace ? (
           <Suspense fallback={<p role="status">Opening workspace…</p>}>
             <Account
-              initialView={initialView}
+              route={route}
+              session={session}
               mediaPanel={MediaPanel}
               adminPanel={AdminPanel}
             />
@@ -120,18 +114,16 @@ function Library() {
                 fetchPriority="high"
               />
               <div className="heroCopy">
-                <p className="kicker">Atharvaveda studies</p>
-                <h1>
-                  The knowledge
-                  <br />
-                  library
-                </h1>
+                <h1>Explore the wisdom of the Atharvaveda.</h1>
                 <p className="lede">
-                  Explore the Atharvaveda through source texts, translations and
-                  page-by-page references.
+                  Ask questions, read published sources, and explore traditional
+                  knowledge through text, voice and images.
                 </p>
                 <a className="gold" href="#reader">
-                  Enter the library <span aria-hidden="true">→</span>
+                  Start exploring <span aria-hidden="true">→</span>
+                </a>
+                <a className="hero-library" href="#reader/library">
+                  Browse the library
                 </a>
               </div>
             </section>
@@ -173,15 +165,17 @@ function Library() {
         )}
       </main>
       <Recovery />
-      <footer>
-        <span>Atharv Mitra · Traditional knowledge for educational use</span>
-        <span role="status">{status}</span>
-        {status === "Connection unavailable" && (
-          <button onClick={() => setAttempt(attempt + 1)}>
-            Retry connection
-          </button>
-        )}
-      </footer>
+      {!authenticated && (
+        <footer>
+          <span>Atharv Mitra · Traditional knowledge for educational use</span>
+          <span role="status">{status}</span>
+          {status === "Connection unavailable" && (
+            <button onClick={() => setAttempt(attempt + 1)}>
+              Retry connection
+            </button>
+          )}
+        </footer>
+      )}
       <dialog ref={detail} aria-labelledby="dialog-title">
         <div className="dialogHead">
           <p className="kicker">Atharv Mitra</p>
@@ -238,4 +232,8 @@ function Library() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<Library />);
+createRoot(document.getElementById("root")!).render(
+  <ThemeProvider>
+    <Library />
+  </ThemeProvider>,
+);

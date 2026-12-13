@@ -1,25 +1,59 @@
-import { useEffect, useState, type ComponentType, type FormEvent } from "react";
-import { accounts, registerSchema, loginSchema } from "@atharv/contracts";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type FormEvent,
+} from "react";
+import {
+  Bookmark,
+  BookOpen,
+  History,
+  Menu,
+  MessageCircle,
+  PanelLeft,
+  Plus,
+  Settings,
+  Shield,
+  Waves,
+} from "lucide-react";
+import {
+  accounts,
+  registerSchema,
+  loginSchema,
+  type ConversationSummary,
+} from "@atharv/contracts";
 import { apiBase } from "./api";
 import LibrarySearch from "./LibrarySearch";
 import ReaderConversation from "./ReaderConversation";
 import { Passage, useBookmarks } from "./ReaderPassages";
 import ReaderSettings from "./ReaderSettings";
 import { readerError, useReaderSession } from "./readerSession";
+import { ThemeSelect } from "./theme";
 import "./reader.css";
 
 const readerViews = {
-  chat: "Ask a question",
-  library: "Search passages",
-  bookmarks: "Bookmarks",
-  history: "Conversations",
+  chat: "Chat",
+  library: "Knowledge library",
+  bookmarks: "Saved passages",
+  history: "History",
   media: "Image & voice",
   settings: "Settings",
   admin: "Administration",
 };
 export type ReaderView = keyof typeof readerViews;
+const viewIcons = {
+  chat: MessageCircle,
+  library: BookOpen,
+  bookmarks: Bookmark,
+  history: History,
+  media: Waves,
+  settings: Settings,
+  admin: Shield,
+};
 export type AccountProps = {
-  initialView?: ReaderView;
+  route: string;
+  session: Session;
   mediaPanel?: ComponentType<{ token: string; language?: "en" | "hi" }>;
   adminPanel?: ComponentType<{ token: string }>;
 };
@@ -27,18 +61,39 @@ type Session = ReturnType<typeof useReaderSession>;
 
 function Dashboard({
   session,
-  initialView = "chat",
+  route,
   mediaPanel: Media,
   adminPanel: Admin,
-}: AccountProps & { session: Session }) {
+}: AccountProps) {
   const profile = session.profile!;
-  const [view, setView] = useState(initialView);
+  const [, requested, selectedId] = route.split("/");
+  const view =
+    requested === "voice" || requested === "image"
+      ? "media"
+      : (requested as ReaderView);
+  const [collapsed, setCollapsed] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const [newChat, setNewChat] = useState(0);
+  const [recent, setRecent] = useState<ConversationSummary[]>([]);
+  function setView(next: ReaderView) {
+    if (drawer.current?.open) drawer.current.close();
+    location.hash = next === "chat" ? "#reader" : "#reader/" + next;
+  }
   const [isLoggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
   const bookmarks = useBookmarks(session.withSession);
   useEffect(() => {
-    setView(initialView);
-  }, [initialView]);
+    if (drawer.current?.open) drawer.current.close();
+  }, [route]);
+  useEffect(() => {
+    const viewport = matchMedia("(max-width: 760px)");
+    function closeOnResize() {
+      if (!viewport.matches && drawer.current?.open) drawer.current.close();
+    }
+    viewport.addEventListener("change", closeOnResize);
+    return () => viewport.removeEventListener("change", closeOnResize);
+  }, []);
   const views = (Object.keys(readerViews) as ReaderView[]).filter((item) => {
     if (item === "admin") return Admin && profile.role === "admin";
     if (item === "media") return Media;
@@ -50,6 +105,7 @@ function Dashboard({
     setError("");
     try {
       await accounts.logout(apiBase);
+      location.hash = "#reader";
       session.forget();
       session.setNotice("You’ve signed out.");
     } catch (e) {
@@ -58,20 +114,12 @@ function Dashboard({
       setLoggingOut(false);
     }
   }
-  return (
-    <section className="rd-ui rd-dashboard" aria-label="Reader workspace">
-      <aside className="rd-sidebar">
-        <div className="rd-identity">
-          <span className="rd-avatar" aria-hidden="true">
-            {Array.from(profile.name.trim())[0]}
-          </span>
-          <div>
-            <small>Reader workspace</small>
-            <h1>Welcome, {profile.name}</h1>
-          </div>
-        </div>
-        <nav aria-label="Reader workspace">
-          {views.map((item) => (
+  const navigation = (
+    <>
+      <nav aria-label="Reader workspace">
+        {views.map((item) => {
+          const Icon = viewIcons[item];
+          return (
             <button
               type="button"
               key={item}
@@ -79,97 +127,215 @@ function Dashboard({
               aria-current={current === item ? "page" : undefined}
               onClick={() => setView(item)}
             >
-              {readerViews[item]}
+              <Icon size={17} aria-hidden="true" /> {readerViews[item]}
             </button>
+          );
+        })}
+      </nav>
+      {recent.length > 0 && (
+        <div className="rd-recent">
+          <p>Recent chats</p>
+          {recent.slice(0, 5).map((item) => (
+            <a
+              aria-current={selectedId === item.id ? "page" : undefined}
+              key={item.id}
+              href={"#reader/chat/" + item.id}
+              onClick={() => drawer.current?.close()}
+            >
+              {item.title}
+            </a>
           ))}
-        </nav>
-        <button
-          className="rd-signout"
-          disabled={isLoggingOut}
-          onClick={() => void logout()}
-        >
-          Sign out
+        </div>
+      )}
+      <div className="rd-identity">
+        <span className="rd-avatar" aria-hidden="true">
+          {Array.from(profile.name.trim())[0]}
+        </span>
+        <div>
+          <small>Signed in as</small>
+          <strong>{profile.name}</strong>
+        </div>
+      </div>
+      <button
+        className="rd-signout"
+        disabled={isLoggingOut}
+        onClick={() => void logout()}
+      >
+        Sign out
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+  function startChat() {
+    setNewChat((value) => value + 1);
+    setView("chat");
+  }
+  return (
+    <section
+      className={"rd-ui rd-dashboard" + (collapsed ? " rd-collapsed" : "")}
+      aria-label="Reader workspace"
+    >
+      <aside className="rd-sidebar" id="reader-sidebar" hidden={collapsed}>
+        <a className="brand" href="#workspace">
+          <span className="seal" aria-hidden="true">
+            ✺
+          </span>{" "}
+          Atharv Mitra
+        </a>
+        <button className="rd-primary" onClick={startChat}>
+          <Plus size={18} aria-hidden="true" /> New chat
         </button>
-        {error && <p role="alert">{error}</p>}
+        {navigation}
       </aside>
-      <div className="rd-content">
-        <ReaderConversation
-          run={session.withSession}
-          visible={current === "chat" || current === "history"}
-          history={current === "history"}
-          openChat={() => setView("chat")}
-          language={profile.preferredLanguage}
-          bookmarks={bookmarks}
-        />
-        {current === "library" && (
-          <LibrarySearch run={session.withSession} bookmarks={bookmarks} />
-        )}
-        {current === "settings" && (
-          <ReaderSettings
-            profile={profile}
+      <dialog
+        className="rd-drawer"
+        ref={drawer}
+        aria-label="Reader navigation"
+        onClose={() => opener.current?.focus()}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div className="rd-drawer-content">
+          <button
+            className="rd-outline"
+            onClick={() => drawer.current?.close()}
+          >
+            Close navigation
+          </button>
+          <button className="rd-primary" onClick={startChat}>
+            <Plus size={18} aria-hidden="true" /> New chat
+          </button>
+          {navigation}
+        </div>
+      </dialog>
+      <div className="rd-main">
+        <header className="rd-workspace-header">
+          <button
+            className="rd-outline rd-desktop-toggle"
+            aria-controls="reader-sidebar"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <PanelLeft size={18} aria-hidden="true" />{" "}
+            {collapsed ? "Show navigation" : "Hide navigation"}
+          </button>
+          <button
+            ref={opener}
+            className="rd-outline rd-mobile-toggle"
+            aria-haspopup="dialog"
+            onClick={() => drawer.current?.showModal()}
+          >
+            <Menu size={18} aria-hidden="true" /> Menu
+          </button>
+          <span className="rd-workspace-title">{readerViews[current]}</span>
+          <ThemeSelect />
+          <button
+            className="rd-outline rd-mobile-new"
+            aria-label="New chat"
+            onClick={startChat}
+          >
+            <Plus size={19} aria-hidden="true" />
+          </button>
+        </header>
+        <div
+          className={
+            "rd-content" + (current === "chat" ? " rd-content-chat" : "")
+          }
+        >
+          <ReaderConversation
             run={session.withSession}
-            onSave={session.setProfile}
-            onDelete={() => {
-              session.forget();
-              session.setNotice("Your account deletion request was received.");
+            visible={current === "chat" || current === "history"}
+            history={current === "history"}
+            selectedId={current === "chat" ? selectedId : undefined}
+            openChat={(id) => {
+              location.hash = id ? "#reader/chat/" + id : "#reader";
+            }}
+            language={profile.preferredLanguage}
+            bookmarks={bookmarks}
+            newChatRequest={newChat}
+            onRecent={setRecent}
+            openMedia={(mode) => {
+              location.hash = "#reader/" + mode;
             }}
           />
-        )}
-        {current === "bookmarks" && (
-          <>
-            <h2>Bookmarked passages</h2>
-            {bookmarks.loading ? (
-              <p role="status">Loading bookmarks…</p>
-            ) : (
-              !bookmarks.error &&
-              bookmarks.passages.length === 0 && (
-                <>
-                  <p className="rd-intro">
-                    Keep a passage from a search result or a conversation to
-                    read it here.
-                  </p>
-                  <button
-                    className="rd-outline"
-                    onClick={() => setView("library")}
-                  >
-                    Search the library
-                  </button>
-                </>
-              )
-            )}
-            {bookmarks.passages.map((passage) => (
-              <Passage
-                key={passage.id}
-                passage={passage}
-                bookmarks={bookmarks}
-              />
-            ))}
-          </>
-        )}
-        {["bookmarks", "chat", "library"].includes(current) &&
-          bookmarks.error && (
-            <p role="alert">
-              {bookmarks.error}{" "}
-              <button
-                className="rd-text-button"
-                onClick={() => void bookmarks.reload()}
-              >
-                Reload bookmarks
-              </button>
-            </p>
+          {current === "library" && (
+            <LibrarySearch run={session.withSession} bookmarks={bookmarks} />
           )}
-        {current === "media" && Media && (
-          <Media token={session.token} language={profile.preferredLanguage} />
-        )}
-        {current === "admin" && Admin && <Admin token={session.token} />}
+          {current === "settings" && (
+            <ReaderSettings
+              profile={profile}
+              run={session.withSession}
+              onSave={session.setProfile}
+              onDelete={() => {
+                session.forget();
+                session.setNotice(
+                  "Your account deletion request was received.",
+                );
+              }}
+            />
+          )}
+          {current === "bookmarks" && (
+            <>
+              <h2>Bookmarked passages</h2>
+              {bookmarks.loading ? (
+                <p role="status">Loading bookmarks…</p>
+              ) : (
+                !bookmarks.error &&
+                bookmarks.passages.length === 0 && (
+                  <>
+                    <p className="rd-intro">
+                      Keep a passage from a search result or a conversation to
+                      read it here.
+                    </p>
+                    <button
+                      className="rd-outline"
+                      onClick={() => setView("library")}
+                    >
+                      Search the library
+                    </button>
+                  </>
+                )
+              )}
+              {bookmarks.passages.map((passage) => (
+                <Passage
+                  key={passage.id}
+                  passage={passage}
+                  bookmarks={bookmarks}
+                />
+              ))}
+            </>
+          )}
+          {["bookmarks", "chat", "library"].includes(current) &&
+            bookmarks.error && (
+              <p role="alert">
+                {bookmarks.error}{" "}
+                <button
+                  className="rd-text-button"
+                  onClick={() => void bookmarks.reload()}
+                >
+                  Reload bookmarks
+                </button>
+              </p>
+            )}
+          {current === "media" && Media && (
+            <Media
+              key={requested}
+              token={session.token}
+              language={profile.preferredLanguage}
+            />
+          )}
+          {current === "admin" && Admin && <Admin token={session.token} />}
+        </div>
       </div>
     </section>
   );
 }
 
 export default function Account(props: AccountProps) {
-  const session = useReaderSession();
+  const { session } = props;
   const [register, setRegister] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -216,7 +382,13 @@ export default function Account(props: AccountProps) {
       setBusy(false);
     }
   }
-  if (session.profile) return <Dashboard session={session} {...props} />;
+  if (session.profile) return <Dashboard {...props} />;
+  if (session.restoring)
+    return (
+      <p className="rd-loading" role="status">
+        Opening your workspace…
+      </p>
+    );
   return (
     <section className="rd-ui rd-auth" aria-labelledby="rd-login-title">
       <div className="rd-auth-art" aria-hidden="true">
@@ -251,11 +423,19 @@ export default function Account(props: AccountProps) {
             Password
             <input
               name="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete={register ? "new-password" : "current-password"}
               minLength={register ? 12 : 1}
               required
             />
+          </label>
+          <label className="rd-check">
+            <input
+              type="checkbox"
+              checked={showPassword}
+              onChange={(event) => setShowPassword(event.target.checked)}
+            />{" "}
+            Show password
           </label>
           {register && (
             <small>Use at least 12 characters and at most 72 bytes.</small>
@@ -271,6 +451,7 @@ export default function Account(props: AccountProps) {
             disabled={busy}
             onClick={() => {
               setRegister(!register);
+              setShowPassword(false);
               session.setNotice("");
             }}
           >

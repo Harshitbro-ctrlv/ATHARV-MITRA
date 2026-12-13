@@ -22,23 +22,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCopy } from "./session";
 
 const light = {
-  background: "#F7F3E9",
-  card: "#FFFCF6",
+  background: "#FAFAF8",
+  card: "#FFFFFF",
   text: "#20264B",
-  muted: "#625A4E",
+  muted: "#5B5D68",
   accent: "#855320",
-  line: "#D8CFC0",
+  line: "#DEDDD8",
   action: "#20264B",
-  actionText: "#FFF9ED",
+  actionText: "#F2F3F5",
   error: "#9B3227",
 };
 const dark = {
-  background: "#171A30",
-  card: "#232740",
+  background: "#111318",
+  card: "#191C23",
   text: "#FFF9ED",
-  muted: "#D3CAB7",
+  muted: "#ADB2BF",
   accent: "#E9BA72",
-  line: "#555567",
+  line: "#3C414E",
   action: "#EACA93",
   actionText: "#171A30",
   error: "#FFB7A9",
@@ -82,9 +82,11 @@ export const useTheme = () => useContext(ThemeContext);
 export function Page({
   title,
   children,
+  footer,
 }: {
   title: string;
   children: ReactNode;
+  footer?: ReactNode;
 }) {
   const { colors } = useTheme(),
     insets = useSafeAreaInsets();
@@ -98,7 +100,7 @@ export function Page({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           padding: 20,
-          paddingBottom: insets.bottom + 30,
+          paddingBottom: footer ? 20 : insets.bottom + 30,
           gap: 15,
           width: "100%",
           maxWidth: 760,
@@ -109,7 +111,7 @@ export function Page({
           accessibilityRole="header"
           style={{
             fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-            fontSize: 34,
+            fontSize: 32,
             color: colors.text,
           }}
         >
@@ -117,6 +119,29 @@ export function Page({
         </Text>
         {children}
       </ScrollView>
+      {footer && (
+        <View
+          style={{
+            borderTopWidth: 1,
+            borderColor: colors.line,
+            backgroundColor: colors.card,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 760,
+              alignSelf: "center",
+              paddingHorizontal: 16,
+              paddingTop: 10,
+              paddingBottom: insets.bottom + 10,
+              gap: 8,
+            }}
+          >
+            {footer}
+          </View>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -188,7 +213,7 @@ export function Action({
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => ({
-        minHeight: 46,
+        minHeight: 48,
         alignItems: "center",
         justifyContent: "center",
         paddingHorizontal: 15,
@@ -229,24 +254,28 @@ export function Row({ children }: { children: ReactNode }) {
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const { colors } = useTheme();
+  const { style, ...input } = props;
   return (
     <View style={{ gap: 6 }}>
       <Body>{label}</Body>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
-        style={{
-          minHeight: props.multiline ? 92 : 48,
-          padding: 12,
-          borderRadius: 9,
-          borderWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: colors.card,
-          color: colors.text,
-          fontSize: 17,
-          textAlignVertical: props.multiline ? "top" : "center",
-        }}
-        {...props}
+        style={[
+          {
+            minHeight: props.multiline ? 92 : 48,
+            padding: 12,
+            borderRadius: 9,
+            borderWidth: 1,
+            borderColor: colors.line,
+            backgroundColor: colors.card,
+            color: colors.text,
+            fontSize: 17,
+            textAlignVertical: props.multiline ? "top" : "center",
+          },
+          style,
+        ]}
+        {...input}
       />
     </View>
   );

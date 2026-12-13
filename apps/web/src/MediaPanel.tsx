@@ -121,6 +121,7 @@ function ImageTool({ token, language, status }: ToolProps) {
   const [observation, setObservation] = useState<Observation | null>(null);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const preview = useObjectUrl(file);
   useEffect(() => () => request.current?.abort(), []);
@@ -186,6 +187,17 @@ function ImageTool({ token, language, status }: ToolProps) {
           type="file"
           accept="image/png,image/jpeg"
           onChange={(e) => choose(e.target.files?.[0] ?? null)}
+        />
+      </label>
+      <label className="media-camera">
+        Take a photo
+        <input
+          ref={camera}
+          disabled={progress !== null}
+          type="file"
+          accept="image/png,image/jpeg"
+          capture="environment"
+          onChange={(event) => choose(event.target.files?.[0] ?? null)}
         />
       </label>
       <small>JPEG or PNG · up to 4 MiB and 25 megapixels</small>
@@ -269,6 +281,17 @@ function VoiceTool({ token, language, status }: ToolProps) {
   > | null>(null);
   const [spoken, setSpoken] = useState<Blob | null>(null);
   const [error, setError] = useState("");
+  const discard = useRef(false);
+  const startedAt = useRef(0);
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const timer = window.setInterval(
+      () => setSeconds(Math.floor((Date.now() - startedAt.current) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [phase]);
   const recorder = useRef<MediaRecorder | null>(null);
   const deadline = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const life = useRef<AbortController | null>(null);
@@ -332,11 +355,15 @@ function VoiceTool({ token, language, status }: ToolProps) {
         clearTimeout(deadline.current);
         active.stream.getTracks().forEach((track) => track.stop());
         if (signal.aborted) return;
-        if (!failed && size > 0) setRecording(new Blob(pieces, { type: mime }));
-        if (!size && !failed)
+        if (!discard.current && !failed && size > 0)
+          setRecording(new Blob(pieces, { type: mime }));
+        if (!discard.current && !size && !failed)
           setError("No audio was captured. Try the microphone again.");
         setPhase("idle");
       };
+      discard.current = false;
+      startedAt.current = Date.now();
+      setSeconds(0);
       active.start(500);
       setRecording(null);
       setPhase("recording");
@@ -447,9 +474,23 @@ function VoiceTool({ token, language, status }: ToolProps) {
       {canRecord && (
         <div className="media-actions">
           {phase === "recording" ? (
-            <button type="button" onClick={() => recorder.current?.stop()}>
-              Stop recording
-            </button>
+            <>
+              <button type="button" onClick={() => recorder.current?.stop()}>
+                Stop recording
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  discard.current = true;
+                  recorder.current?.stop();
+                }}
+              >
+                Cancel recording
+              </button>
+              <span role="timer" aria-label="Recording time">
+                {seconds}s
+              </span>
+            </>
           ) : (
             <button type="button" disabled={busy || !consent} onClick={start}>
               {recording ? "Record again" : "Start recording"}
