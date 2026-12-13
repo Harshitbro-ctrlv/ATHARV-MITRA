@@ -302,6 +302,7 @@ test(
       [path, "GET", undefined],
       [path, "PATCH", { title: "stolen" }],
       [editPath, "PATCH", { text: "stolen" }],
+      [editPath + "/branch", "POST", {}],
       [path, "DELETE", undefined],
       ["/chat", "POST", { conversationId, text: "I have chest pain" }],
       ["/feedback", "POST", feedback],
@@ -348,6 +349,18 @@ test(
       (await (await request("/conversations?limit=1")).json()).data,
       [{ id: conversationId, title: "My notes" }],
     );
+    const branchResponse = await request(editPath + "/branch", "POST", {});
+    assert.equal(branchResponse.status, 201);
+    const branch = (await branchResponse.json()).data;
+    assert.notEqual(branch.id, conversationId);
+    const branched = (
+      await (await request("/conversations/" + branch.id)).json()
+    ).data;
+    assert.equal(branched.turns.length, 1);
+    assert.equal(branched.turns[0].text, "Which dosage?");
+    assert.notEqual(branched.turns[0].id, messageId);
+    assert.equal(branched.turns[0].rating, undefined);
+    await request("/conversations/" + branch.id, "DELETE");
     const beforeEdit = (await (await request(path)).json()).data.turns;
     const edit = await request(editPath, "PATCH", {
       text: "I have chest pain",

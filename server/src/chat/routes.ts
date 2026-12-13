@@ -257,6 +257,36 @@ export function chatRoutes(db: Database) {
       });
     },
   );
+  routes.post(
+    "/conversations/:id/turns/:messageId/branch",
+    limitAnswers,
+    async (req, res) => {
+      const owner = res.locals.conversation;
+      const source = await conversations.findOne(owner);
+      const index =
+        source?.turns.findIndex((turn) => turn.id === req.params.messageId) ??
+        -1;
+      if (!source || index < 0) return missing(res);
+      const now = new Date();
+      const branch = {
+        _id: new ObjectId(),
+        userId: source.userId,
+        title: ("Branch: " + source.title).slice(0, 100),
+        turns: source.turns.slice(0, index + 1).map((turn) => {
+          const copy = { ...turn, id: new ObjectId().toHexString() };
+          delete copy.feedback;
+          return copy;
+        }),
+        createdAt: now,
+        updatedAt: now,
+      };
+      await conversations.insertOne(branch);
+      res.status(201).json({
+        success: true,
+        data: { id: branch._id.toHexString(), title: branch.title },
+      });
+    },
+  );
   routes.delete("/conversations/:id", async (_req, res) => {
     const result = await conversations.deleteOne(res.locals.conversation);
     if (!result.deletedCount) return missing(res);

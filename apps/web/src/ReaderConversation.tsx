@@ -20,10 +20,21 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Info,
+  Ellipsis,
+  GitBranch,
+  Globe,
+  RotateCw,
+  Share2,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  Volume2,
   Copy,
   Mic,
   Pencil,
   Plus,
+  X,
 } from "lucide-react";
 import { apiBase } from "./api";
 import { Passage, type Bookmarks } from "./ReaderPassages";
@@ -88,6 +99,13 @@ export default function ReaderConversation({
   const [query, setQuery] = useState("");
   const drafts = useRef(new Map<string, string>());
   const [list, setList] = useState<ConversationSummary[]>([]);
+  const [speaking, setSpeaking] = useState<string>();
+  useEffect(
+    () => () => {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    },
+    [],
+  );
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [find, setFind] = useState<{
     conversationId: string;
@@ -165,6 +183,15 @@ export default function ReaderConversation({
   const follow = useRef(true);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   const pendingNew = useRef(0);
+  const editDialog = useRef<HTMLDialogElement>(null);
+  const editTurn = turns.find((turn) => turn.id === promptEdit?.id);
+  const editingPrompt = Boolean(editTurn && visible && !history);
+  useEffect(() => {
+    const dialog = editDialog.current;
+    if (!dialog) return;
+    if (editingPrompt && !dialog.open) dialog.showModal();
+    if (!editingPrompt && dialog.open) dialog.close();
+  }, [editingPrompt]);
   const deleteDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!visible) return;
@@ -455,7 +482,11 @@ export default function ReaderConversation({
   async function savePrompt(event: FormEvent, turn: ChatTurn) {
     event.preventDefault();
     const text = promptEdit?.text.trim();
-    if (!conversation || busy || !text || text === turn.text) return;
+    if (!text || text === turn.text) return;
+    await regenerate(turn, text);
+  }
+  async function regenerate(turn: ChatTurn, text = turn.text) {
+    if (!conversation || busy) return;
     setBusy(true);
     setEditError("");
     try {
@@ -490,9 +521,65 @@ export default function ReaderConversation({
       setReceipt("Prompt updated.");
       setReload((value) => value + 1);
     } catch (error) {
-      setEditError(readerError(error, "Could not save your edit. Try again."));
+      (promptEdit ? setEditError : setError)(
+        readerError(error, "Could not save your edit. Try again."),
+      );
     } finally {
       setBusy(false);
+    }
+  }
+  async function branch(turn: ChatTurn) {
+    if (!conversation || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await run((token) =>
+        accountRequest(
+          apiBase,
+          "/conversations/" +
+            encodeURIComponent(conversation.id) +
+            "/turns/" +
+            encodeURIComponent(turn.id) +
+            "/branch",
+          "POST",
+          conversationSummarySchema,
+          {},
+          token,
+        ),
+      );
+      setReload((value) => value + 1);
+      openChat(result.id);
+    } catch (error) {
+      setError(readerError(error, "Could not branch this chat. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function readAnswer(turn: ChatTurn) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    if (speaking === turn.id) {
+      setSpeaking(undefined);
+      return;
+    }
+    const speech = new SpeechSynthesisUtterance(turn.answer);
+    speech.lang = turn.language === "hi" ? "hi-IN" : "en-IN";
+    speech.onend = speech.onerror = () =>
+      setSpeaking((id) => (id === turn.id ? undefined : id));
+    setSpeaking(turn.id);
+    window.speechSynthesis.speak(speech);
+  }
+  async function shareAnswer(turn: ChatTurn) {
+    try {
+      if (
+        navigator.share &&
+        (!navigator.canShare || navigator.canShare({ text: turn.answer }))
+      )
+        await navigator.share({ text: turn.answer });
+      else await copyMessage(turn.answer, "Answer");
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        setError("Could not share this answer.");
     }
   }
   async function copyMessage(text: string, kind: "Prompt" | "Answer") {
@@ -758,80 +845,33 @@ export default function ReaderConversation({
                     data-find-match={matchId === turn.id}
                     key={turn.id}
                   >
-                    {promptEdit?.id === turn.id ? (
-                      <form
-                        className="rd-prompt-editor"
-                        onSubmit={(event) => void savePrompt(event, turn)}
-                      >
-                        <label>
-                          Edit prompt
-                          <textarea
-                            autoFocus
-                            maxLength={2000}
-                            rows={3}
-                            value={promptEdit.text}
-                            readOnly={busy}
-                            onChange={(event) =>
-                              setPromptEdit({
-                                id: turn.id,
-                                text: event.target.value,
-                              })
-                            }
-                          />
-                        </label>
-                        {editError && <p role="alert">{editError}</p>}
-                        <div className="rd-actions">
-                          <button
-                            type="button"
-                            className="rd-outline"
-                            disabled={busy}
-                            onClick={() => setPromptEdit(undefined)}
-                          >
-                            Cancel edit
-                          </button>
-                          <button
-                            className="rd-primary"
-                            disabled={
-                              busy ||
-                              !promptEdit.text.trim() ||
-                              promptEdit.text.trim() === turn.text
-                            }
-                          >
-                            {busy ? "Updating…" : "Save and regenerate"}
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      <>
-                        <h3 className="rd-question">{turn.text}</h3>
-                        <div className="rd-prompt-actions">
-                          <button
-                            type="button"
-                            className="rd-icon-action"
-                            aria-label="Copy prompt"
-                            title="Copy prompt"
-                            onClick={() =>
-                              void copyMessage(turn.text, "Prompt")
-                            }
-                          >
-                            <Copy size={17} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="rd-icon-action"
-                            aria-label="Edit prompt"
-                            title="Edit prompt"
-                            disabled={busy}
-                            onClick={() => {
-                              setEditError("");
-                              setPromptEdit({ id: turn.id, text: turn.text });
-                            }}
-                          >
-                            <Pencil size={17} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </>
-                    )}
+                    <>
+                      <h3 className="rd-question">{turn.text}</h3>
+                      <div className="rd-prompt-actions">
+                        <button
+                          type="button"
+                          className="rd-icon-action"
+                          aria-label="Copy prompt"
+                          title="Copy prompt"
+                          onClick={() => void copyMessage(turn.text, "Prompt")}
+                        >
+                          <Copy size={17} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="rd-icon-action"
+                          aria-label="Edit prompt"
+                          title="Edit prompt"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditError("");
+                            setPromptEdit({ id: turn.id, text: turn.text });
+                          }}
+                        >
+                          <Pencil size={17} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </>
                     {turn.kind !== "greeting" && (
                       <p className="rd-response-label">
                         {turn.kind === "insufficient"
@@ -878,21 +918,110 @@ export default function ReaderConversation({
                       >
                         <Copy size={17} aria-hidden="true" />
                       </button>
-                      <span>Was this helpful?</span>
+
                       <button
                         disabled={busy}
+                        aria-label="Yes"
+                        title="Helpful"
                         aria-pressed={turn.rating === "up"}
                         onClick={() => void rate(turn.id, "up")}
                       >
-                        Yes
+                        <ThumbsUp size={17} aria-hidden="true" />
                       </button>
                       <button
                         disabled={busy}
+                        aria-label="No"
+                        title="Not helpful"
                         aria-pressed={turn.rating === "down"}
                         onClick={() => void rate(turn.id, "down")}
                       >
-                        No
+                        <ThumbsDown size={17} aria-hidden="true" />
                       </button>
+                      <button
+                        type="button"
+                        className="rd-icon-action"
+                        aria-label={
+                          speaking === turn.id ? "Stop reading" : "Read aloud"
+                        }
+                        title={
+                          speaking === turn.id ? "Stop reading" : "Read aloud"
+                        }
+                        disabled={!("speechSynthesis" in window)}
+                        onClick={() => readAnswer(turn)}
+                      >
+                        {speaking === turn.id ? (
+                          <Square size={17} aria-hidden="true" />
+                        ) : (
+                          <Volume2 size={17} aria-hidden="true" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="rd-icon-action"
+                        aria-label="Share answer"
+                        title="Share answer"
+                        onClick={() => void shareAnswer(turn)}
+                      >
+                        <Share2 size={17} aria-hidden="true" />
+                      </button>
+                      <details
+                        className="rd-chat-menu rd-answer-menu"
+                        onBlur={(event) => {
+                          if (
+                            !event.currentTarget.contains(event.relatedTarget)
+                          )
+                            event.currentTarget.open = false;
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") {
+                            event.currentTarget.open = false;
+                            event.currentTarget
+                              .querySelector("summary")
+                              ?.focus();
+                          }
+                        }}
+                      >
+                        <summary
+                          aria-label="Answer actions"
+                          title="Answer actions"
+                        >
+                          <Ellipsis size={19} aria-hidden="true" />
+                        </summary>
+                        <div
+                          className="rd-chat-menu-panel"
+                          onClick={(event) => {
+                            const menu = event.currentTarget.closest("details");
+                            if (menu) menu.open = false;
+                          }}
+                        >
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void branch(turn)}
+                          >
+                            <GitBranch size={17} aria-hidden="true" /> Branch in
+                            new chat
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void regenerate(turn)}
+                          >
+                            <RotateCw size={17} aria-hidden="true" /> Retry
+                          </button>
+                          <a
+                            href={
+                              "https://www.google.com/search?q=" +
+                              encodeURIComponent(turn.text)
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Globe size={17} aria-hidden="true" /> Search the
+                            web
+                          </a>
+                        </div>
+                      </details>
                     </div>
                   </article>
                 ))}
@@ -1026,6 +1155,87 @@ export default function ReaderConversation({
         </p>
         {error && <p role="alert">{error}</p>}
       </div>
+      <dialog
+        ref={editDialog}
+        className="rd-edit-dialog"
+        aria-labelledby="rd-edit-message-title"
+        aria-describedby="rd-edit-message-note"
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onClose={() => {
+          setPromptEdit(undefined);
+          setEditError("");
+        }}
+      >
+        {promptEdit && editTurn && (
+          <form
+            className="rd-edit-message"
+            onSubmit={(event) => void savePrompt(event, editTurn)}
+            aria-busy={busy}
+          >
+            <header className="rd-edit-message-header">
+              <button
+                type="button"
+                className="rd-outline rd-icon-action"
+                aria-label="Close editor"
+                title="Close editor"
+                disabled={busy}
+                onClick={() => editDialog.current?.close()}
+              >
+                <X size={21} aria-hidden="true" />
+              </button>
+              <h3 id="rd-edit-message-title">Edit message</h3>
+            </header>
+            <p id="rd-edit-message-note">
+              <Info size={20} aria-hidden="true" />
+              <span>
+                Saving regenerates the answer to this message. Later messages
+                stay in the chat.
+              </span>
+            </p>
+            <div className="rd-edit-message-composer">
+              <label className="rd-sr-only" htmlFor="reader-edit-prompt">
+                Edit prompt
+              </label>
+              <textarea
+                id="reader-edit-prompt"
+                autoFocus
+                maxLength={2000}
+                rows={3}
+                value={promptEdit.text}
+                readOnly={busy}
+                onChange={(event) =>
+                  setPromptEdit({ ...promptEdit, text: event.target.value })
+                }
+              />
+              {editError && <p role="alert">{editError}</p>}
+              <div className="rd-edit-message-actions">
+                <button
+                  type="button"
+                  className="rd-text-button"
+                  disabled={busy}
+                  onClick={() => editDialog.current?.close()}
+                >
+                  Cancel edit
+                </button>
+                <button
+                  className="rd-primary rd-icon-action"
+                  aria-label={busy ? "Updating" : "Save and regenerate"}
+                  title="Save and regenerate"
+                  disabled={
+                    busy ||
+                    !promptEdit.text.trim() ||
+                    promptEdit.text.trim() === editTurn.text
+                  }
+                >
+                  <ArrowUp size={21} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </dialog>
       <dialog
         ref={deleteDialog}
         aria-labelledby="rd-delete-title"

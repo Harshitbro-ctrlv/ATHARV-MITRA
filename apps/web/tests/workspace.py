@@ -31,6 +31,7 @@ def exercise(browser):
     profile = {"name": "Test Reader", "email": "reader@example.org", "role": "user",
                "preferredLanguage": "en"}
     conversation = {"id": CONVERSATION_ID, "title": "", "turns": []}
+    branched = {}
     signed_in = False
     google_enabled = False
     account_switched = False
@@ -105,11 +106,21 @@ def exercise(browser):
         elif path == "/conversations":
             reply([{"id": CONVERSATION_ID, "title": conversation["title"]}]
                   if conversation["turns"] else [])
+        elif path.startswith("/conversations/" + CONVERSATION_ID + "/turns/") and path.endswith("/branch") and method == "POST":
+            original = conversation["turns"][0]
+            assert path.endswith("/" + original["id"] + "/branch")
+            branched.update(id="b" * 24, title="Branch: " + conversation["title"],
+                            turns=[{**original, "id": "c" * 24}])
+            reply({"id": branched["id"], "title": branched["title"]})
+        elif branched and path == "/conversations/" + branched["id"]:
+            reply(branched)
         elif path.startswith("/conversations/" + CONVERSATION_ID + "/turns/") and method == "PATCH":
             original = conversation["turns"][0]
             assert path.endswith("/" + original["id"])
-            turn = {**original, "id": "e" * 24, "text": request.post_data_json["text"],
-                    "answer": "The edited question was answered."}
+            edited = request.post_data_json["text"]
+            retry = edited == original["text"]
+            turn = {**original, "id": ("f" if retry else "e") * 24, "text": edited,
+                    "answer": "This answer was regenerated." if retry else "The edited question was answered."}
             conversation["turns"][0] = turn
             reply({**turn, "conversationId": CONVERSATION_ID, "messageId": turn["id"]})
         elif path == "/conversations/" + CONVERSATION_ID:
@@ -281,7 +292,42 @@ def exercise(browser):
     menu.get_by_role("button", name="Share").click()
     expect(page.get_by_text("Conversation copied for sharing.")).to_be_visible()
     assert "Q: Tell me about water" in page.evaluate("navigator.clipboard.readText()")
+    page.get_by_label("Answer actions").click()
+    answer_menu = page.locator(".rd-answer-menu .rd-chat-menu-panel")
+    expect(answer_menu.get_by_role("button", name="Branch in new chat")).to_be_visible()
+    expect(answer_menu.get_by_role("button", name="Retry")).to_be_enabled()
+    expect(answer_menu.get_by_role("link", name="Search the web")).to_have_attribute("href", "https://www.google.com/search?q=Tell%20me%20about%20water")
+    answer_menu.get_by_role("button", name="Branch in new chat").click()
+    expect(page.get_by_role("heading", name="Branch: Tell me about water")).to_be_visible()
+    expect(page.locator(".rd-turn")).to_have_count(1)
+    page.go_back()
+    expect(page.get_by_role("heading", name="Tell me about water", exact=True, level=2)).to_be_visible()
+    page.evaluate("""() => {
+        Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+            speak(utterance) { window.testSpeech = utterance.text; },
+            cancel() { window.testSpeech = null; }
+        }});
+    }""")
+    button("Read aloud").click()
+    expect(button("Stop reading")).to_be_visible()
+    assert "The fixture cites" in page.evaluate("window.testSpeech")
+    button("Stop reading").click()
+    assert page.evaluate("window.testSpeech") is None
+    button("Share answer").click()
+    assert "The fixture cites" in page.evaluate("navigator.clipboard.readText()")
+    button("No").click()
+    expect(button("No")).to_have_attribute("aria-pressed", "true")
+    page.get_by_label("Answer actions").click()
+    answer_menu.get_by_role("button", name="Retry").click()
+    expect(page.get_by_text("This answer was regenerated.")).to_be_visible()
+    expect(page.locator(".rd-turn")).to_have_count(1)
     button("Edit prompt").click()
+    editor = page.get_by_role("dialog", name="Edit message")
+    expect(editor).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert editor.bounding_box()["height"] == 844
+    page.set_viewport_size({"width": 1440, "height": 900})
+    assert editor.bounding_box()["width"] < 700
     expect(page.get_by_role("textbox", name="Edit prompt", exact=True)).to_have_value("Tell me about water")
     expect(page.get_by_label("Ask a follow-up")).to_have_value("")
     page.get_by_role("textbox", name="Edit prompt", exact=True).fill("How is water described?")
