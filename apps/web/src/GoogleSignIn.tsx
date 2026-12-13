@@ -5,6 +5,7 @@ import {
   googleChallengeSchema,
 } from "@atharv/contracts";
 import { apiBase } from "./api";
+import { useDarkTheme } from "./theme";
 
 type GoogleIdentity = {
   initialize(options: {
@@ -14,7 +15,12 @@ type GoogleIdentity = {
   }): void;
   renderButton(
     parent: HTMLElement,
-    options: { theme: "outline"; size: "large"; text: "continue_with" },
+    options: {
+      theme: "outline" | "outline_dark";
+      size: "large";
+      text: "continue_with";
+      shape: "pill";
+    },
   ): void;
 };
 
@@ -48,6 +54,11 @@ export default function GoogleSignIn({
   onCredential: (credential: string) => void;
   disabled: boolean;
 }) {
+  const dark = useDarkTheme();
+  const [ready, setReady] = useState<{
+    google: GoogleIdentity;
+    attempt: number;
+  }>();
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -77,11 +88,7 @@ export default function GoogleSignIn({
             if (active) credentialHandler.current(credential);
           },
         });
-        google.renderButton(target, {
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-        });
+        setReady({ google, attempt });
       })
       .catch((error) => {
         if (
@@ -95,9 +102,20 @@ export default function GoogleSignIn({
       target.replaceChildren();
     };
   }, [attempt]);
+  useEffect(() => {
+    const target = container.current;
+    if (!target || ready?.attempt !== attempt) return;
+    ready.google.renderButton(target, {
+      theme: dark ? "outline_dark" : "outline",
+      size: "large",
+      text: "continue_with",
+      shape: "pill",
+    });
+    return () => target.replaceChildren();
+  }, [attempt, dark, ready]);
   return (
     <>
-      <div ref={container} inert={disabled} />
+      <div className="rd-google-button" ref={container} inert={disabled} />
       {failed && (
         <p role="status">
           Google sign-in could not load.{" "}

@@ -1031,3 +1031,8 @@
 .rd-collapsed .rd-sidebar-content {
   align-items: center;
 }
+
+.rd-google-button:not(:empty) {
+  margin-block-start: 14px;
+  color-scheme: light;
+}

@@ -303,9 +303,10 @@ def exercise(browser):
                     if (options.nonce !== "fixture-nonce") throw new Error("Missing nonce");
                     this.callback = options.callback;
                 },
-                renderButton(container) {
+                renderButton(container, options) {
                     const button = document.createElement("button");
                     button.textContent = "Continue with Google";
+                    button.dataset.googleTheme = options.theme;
                     button.onclick = () => this.callback({credential: "fixture-google-token"});
                     container.appendChild(button);
                 }
@@ -313,6 +314,9 @@ def exercise(browser):
         """,
     ))
     page.reload()
+    expect(button("Continue with Google")).to_have_attribute("data-google-theme", "outline_dark")
+    button("Switch to light mode").click()
+    expect(button("Continue with Google")).to_have_attribute("data-google-theme", "outline")
     button("Continue with Google").click()
     expect(page.locator("#reader-question")).to_be_visible()
     assert not errors, errors

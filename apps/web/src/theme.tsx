@@ -49,6 +49,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+export function useDarkTheme() {
+  return useContext(ThemeContext).dark;
+}
+
 export function ThemeToggle() {
   const { dark, setChoice } = useContext(ThemeContext);
   const label = dark ? "Switch to light mode" : "Switch to dark mode";
