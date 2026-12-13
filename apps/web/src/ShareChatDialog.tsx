@@ -1,3 +1,4 @@
+import StatusNotice from "./StatusNotice";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Link2, Share2, X } from "lucide-react";
 import {
@@ -198,9 +199,7 @@ export default function ShareChatDialog({
           {busy ? "Creating link…" : "Create share link"}
         </button>
       )}
-      <p className="rd-status" role="status">
-        {notice}
-      </p>
+      <StatusNotice message={notice} />
       {error && <p role="alert">{error}</p>}
     </dialog>
   );

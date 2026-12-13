@@ -19,7 +19,6 @@ import {
 import {
   ArrowDown,
   ArrowUp,
-  Check,
   Info,
   Ellipsis,
   GitBranch,
@@ -36,6 +35,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
+import StatusNotice from "./StatusNotice";
 import { apiBase } from "./api";
 import { Passage, type Bookmarks } from "./ReaderPassages";
 import { readerError, type WithSession } from "./readerSession";
@@ -157,12 +157,6 @@ export default function ReaderConversation({
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
-  const [copyNotice, setCopyNotice] = useState<{ message: string }>();
-  useEffect(() => {
-    if (!copyNotice) return;
-    const timer = window.setTimeout(() => setCopyNotice(undefined), 2600);
-    return () => window.clearTimeout(timer);
-  }, [copyNotice]);
   const [promptEdit, setPromptEdit] = useState<{ id: string; text: string }>();
   const [editError, setEditError] = useState("");
   const [editing, setEditing] = useState<ConversationSummary>();
@@ -564,7 +558,7 @@ export default function ReaderConversation({
     setReceipt("");
     try {
       await navigator.clipboard.writeText(text);
-      setCopyNotice({ message: kind + " copied." });
+      setReceipt(kind + " copied.");
     } catch {
       setError("Copy is unavailable here. Select the message text to copy it.");
     }
@@ -1122,19 +1116,9 @@ export default function ReaderConversation({
             </div>
           </>
         )}
-        <div className="rd-copy-notice" role="status" aria-atomic="true">
-          {copyNotice && (
-            <span>
-              <Check size={16} aria-hidden="true" />
-              {copyNotice.message}
-            </span>
-          )}
-        </div>
-        <p className="rd-status" role="status">
-          {receipt}
-        </p>
         {error && <p role="alert">{error}</p>}
       </div>
+      <StatusNotice message={receipt} />
       <dialog
         ref={editDialog}
         className="rd-edit-dialog"

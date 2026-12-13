@@ -1,3 +1,4 @@
+import StatusNotice from "./StatusNotice";
 import { useRef, useState, type FormEvent } from "react";
 import {
   accountRequest,
@@ -116,7 +117,7 @@ export default function ReaderSettings({
           Save changes
         </button>
       </form>
-      <p role="status">{saved}</p>
+      <StatusNotice message={saved} />
       {error && <p role="alert">{error}</p>}
       <div className="rd-profile-details">
         <h3>Account</h3>

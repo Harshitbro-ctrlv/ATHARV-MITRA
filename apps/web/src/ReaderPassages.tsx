@@ -1,3 +1,4 @@
+import StatusNotice from "./StatusNotice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   accountRequest,
@@ -151,7 +152,12 @@ export function Passage({
         >
           Copy passage
         </button>
-        <p role="status">{copyStatus}</p>
+        <StatusNotice
+          message={copyStatus === "Passage copied." ? copyStatus : ""}
+        />
+        {copyStatus && copyStatus !== "Passage copied." && (
+          <p role="status">{copyStatus}</p>
+        )}
       </dialog>
     </article>
   );
