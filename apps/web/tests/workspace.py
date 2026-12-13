@@ -185,6 +185,8 @@ def exercise(browser):
     expect(toggle.locator("svg")).to_have_css("opacity", "1")
     toggle.click()
     expect(button("Show navigation")).to_be_visible()
+    expect(page.locator("#reader-sidebar .rd-identity strong")).to_have_text(profile["name"])
+    expect(page.locator("#reader-sidebar .rd-identity strong")).to_be_visible()
     expect(button("Knowledge library")).to_be_visible()
     assert page.locator("#reader-sidebar").bounding_box()["width"] == 64
     button("Show navigation").click()

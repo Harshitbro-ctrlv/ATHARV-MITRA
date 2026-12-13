@@ -149,7 +149,7 @@ function Dashboard({
           ))}
         </div>
       )}
-      <div className="rd-identity">
+      <div className="rd-identity" title={profile.name}>
         <span className="rd-avatar" aria-hidden="true">
           {Array.from(profile.name.trim())[0]}
         </span>
