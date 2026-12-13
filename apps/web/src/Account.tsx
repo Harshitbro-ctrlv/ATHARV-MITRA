@@ -6,6 +6,7 @@ import {
   type FormEvent,
 } from "react";
 import {
+  AudioLines,
   Bookmark,
   BookOpen,
   History,
@@ -16,6 +17,7 @@ import {
   Settings,
   Shield,
   Waves,
+  X,
 } from "lucide-react";
 import {
   accountRequest,
@@ -220,37 +222,46 @@ function Dashboard({
         }}
       >
         <div className="rd-drawer-content">
-          <button
-            className="rd-outline"
-            onClick={() => drawer.current?.close()}
-          >
-            Close navigation
-          </button>
-          <button className="rd-primary" onClick={startChat}>
-            <Plus size={18} aria-hidden="true" />{" "}
-            <span className="rd-nav-label">New chat</span>
-          </button>
-          {navigation}
+          <div className="rd-drawer-header">
+            <strong>Atharv Mitra</strong>
+            <button
+              className="rd-outline rd-mobile-icon"
+              aria-label="Close navigation"
+              onClick={() => drawer.current?.close()}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="rd-drawer-body">{navigation}</div>
+          <div className="rd-drawer-footer">
+            <button className="rd-primary" onClick={startChat}>
+              <Plus size={19} aria-hidden="true" /> New chat
+            </button>
+            <ThemeToggle />
+          </div>
         </div>
       </dialog>
       <div className="rd-main">
         <header className="rd-workspace-header">
           <button
             ref={opener}
-            className="rd-outline rd-mobile-toggle"
+            className="rd-outline rd-mobile-toggle rd-mobile-icon"
+            aria-label="Menu"
             aria-haspopup="dialog"
             onClick={() => drawer.current?.showModal()}
           >
-            <Menu size={18} aria-hidden="true" /> Menu
+            <Menu size={20} aria-hidden="true" />
           </button>
           <span className="rd-workspace-title">{readerViews[current]}</span>
           <ThemeToggle />
           <button
-            className="rd-outline rd-mobile-new"
-            aria-label="New chat"
-            onClick={startChat}
+            className="rd-outline rd-mobile-voice rd-mobile-icon"
+            aria-label="Voice conversation"
+            onClick={() => {
+              location.hash = "#reader/voice";
+            }}
           >
-            <Plus size={19} aria-hidden="true" />
+            <AudioLines size={21} aria-hidden="true" />
           </button>
         </header>
         <div

@@ -704,7 +704,7 @@
   white-space: nowrap;
 }
 .rd-dashboard .rd-mobile-toggle,
-.rd-dashboard .rd-mobile-new,
+.rd-dashboard .rd-mobile-voice,
 .rd-dashboard .rd-drawer {
   display: none;
 }
@@ -725,7 +725,7 @@
   .rd-dashboard .rd-desktop-toggle {
     display: none;
   }
-  .rd-dashboard .rd-mobile-new {
+  .rd-dashboard .rd-mobile-voice {
     display: inline-grid;
     place-items: center;
     min-width: 44px;
@@ -743,7 +743,7 @@
     padding: 0;
     max-width: 90vw;
     max-height: none;
-    width: 288px;
+    width: min(360px, 90vw);
     height: 100dvh;
     border: 0;
     border-radius: 0;
@@ -761,7 +761,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .rd-dashboard .rd-drawer[open] {
-    animation: open-reader-drawer 200ms ease-out;
+    animation: open-reader-drawer 240ms cubic-bezier(0.2, 0.75, 0.25, 1);
   }
   @keyframes open-reader-drawer {
     from {
@@ -912,7 +912,7 @@
     padding: 8px 10px;
   }
   .rd-workspace-header .rd-mobile-toggle,
-  .rd-workspace-header .rd-mobile-new {
+  .rd-workspace-header .rd-mobile-voice {
     border-radius: 18px;
   }
   .rd-thread-empty .rd-topics {
@@ -1035,4 +1035,74 @@
 .rd-google-button:not(:empty) {
   margin-block-start: 14px;
   color-scheme: light;
+}
+
+@media (max-width: 760px) {
+  .rd-dashboard .rd-workspace-header {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 10px;
+  }
+  .rd-workspace-header .theme-toggle {
+    display: none;
+  }
+  .rd-workspace-title {
+    text-align: center;
+  }
+  .rd-dashboard .rd-mobile-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--surface);
+  }
+  .rd-dashboard .rd-drawer[open] {
+    overflow: hidden;
+  }
+  .rd-drawer-content {
+    height: 100%;
+    min-height: 0;
+    gap: 10px;
+  }
+  .rd-drawer-header,
+  .rd-drawer-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .rd-drawer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline: 4px;
+  }
+  .rd-dashboard .rd-drawer-content nav button {
+    min-height: 48px;
+    gap: 12px;
+    text-align: start;
+  }
+  .rd-drawer-footer {
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+  .rd-drawer-footer .rd-primary {
+    border-radius: 999px;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .rd-drawer[open]::backdrop {
+    animation: reveal-reader-backdrop 240ms ease-out;
+  }
+  @keyframes reveal-reader-backdrop {
+    from {
+      opacity: 0;
+    }
+  }
 }

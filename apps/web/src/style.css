@@ -796,9 +796,15 @@ dialog li {
   background: var(--tint);
 }
 .public-landing .modeIcon {
+  position: static;
+  grid-column: 1;
+  grid-row: 1;
   line-height: 1;
 }
 .public-landing .modeGrid h3 {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
   margin: 0;
   font-size: 1.25rem;
 }

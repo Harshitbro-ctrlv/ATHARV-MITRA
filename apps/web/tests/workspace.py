@@ -154,6 +154,10 @@ def exercise(browser):
     expect(page.get_by_role("heading", name="Ayurvedic wisdom for everyday wellbeing")).to_be_visible()
     expect(page.locator(".landing-art img")).to_have_attribute("src", "/art/banyan.webp")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for row in page.locator(".modeGrid a").all():
+        icon, heading, body = [row.locator(selector).bounding_box() for selector in (".modeIcon", "h3", "p")]
+        assert heading["x"] >= icon["x"] + icon["width"]
+        assert body["y"] >= heading["y"] + heading["height"]
     capture("mobile-landing")
     page.set_viewport_size({"width": 1440, "height": 900})
     capture("desktop-landing")
@@ -173,6 +177,10 @@ def exercise(browser):
     button("Create account").click()
     expect(page.get_by_role("heading", name="Ayurveda for everyday wellbeing")).to_be_visible()
     capture("mobile-chat")
+    button("Voice conversation").click()
+    expect(page.get_by_label("Question or transcript")).to_be_visible()
+    page.go_back()
+    expect(button("Voice conversation")).to_be_visible()
     button("Menu").click()
     drawer = page.get_by_role("dialog", name="Reader navigation")
     top_item = drawer.get_by_role("button", name="Chat", exact=True).bounding_box()
