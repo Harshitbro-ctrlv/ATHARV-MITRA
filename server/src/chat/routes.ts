@@ -45,90 +45,87 @@ export function chatRoutes(db: Database) {
       return fail(res, 401, "INVALID_SESSION", "Sign in again");
     next();
   });
-  routes.post(
-    "/chat",
-    rateLimit({
-      windowMs: 60000,
-      limit: 30,
-      keyGenerator: (_req, res) => String(res.locals.user._id),
-      standardHeaders: "draft-7",
-      legacyHeaders: false,
-      handler: (_req, res) =>
-        fail(res, 429, "THROTTLED", "Please try again in a minute"),
-    }),
-    async (req, res) => {
-      const input = chatRequestSchema.safeParse(req.body);
-      if (!input.success)
+  const limitAnswers = rateLimit({
+    windowMs: 60000,
+    limit: 30,
+    keyGenerator: (_req, res) => String(res.locals.user._id),
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    handler: (_req, res) =>
+      fail(res, 429, "THROTTLED", "Please try again in a minute"),
+  });
+  routes.post("/chat", limitAnswers, async (req, res) => {
+    const input = chatRequestSchema.safeParse(req.body);
+    if (!input.success)
+      return fail(
+        res,
+        400,
+        "INVALID_INPUT",
+        "Enter a question of up to 2000 characters and a supported language",
+      );
+    const { text, conversationId } = input.data;
+    const language =
+      input.data.language ?? res.locals.user.preferredLanguage ?? "en";
+    const userId: ObjectId = res.locals.user._id;
+    const id = new ObjectId(conversationId);
+    const owner = { _id: id, userId };
+    let previous: string | undefined;
+    if (conversationId) {
+      const current = await conversations.findOne(owner, {
+        projection: { turns: { $slice: -1 } },
+      });
+      if (!current) return missing(res);
+      previous = current.turns.at(-1)?.text;
+    }
+    const result = await answerQuestion(
+      text,
+      language,
+      (query) => searchEvidence(database, query),
+      selector,
+      previous,
+    );
+    const now = new Date();
+    const turn: StoredTurn = {
+      id: new ObjectId().toHexString(),
+      text,
+      language,
+      createdAt: now,
+      ...result,
+    };
+    if (conversationId) {
+      // Recheck ownership, existence and capacity at commit, including concurrent writes/deletes.
+      const stored = await conversations.updateOne(
+        { ...owner, [`turns.${maxTurns - 1}`]: { $exists: false } },
+        { $push: { turns: turn }, $set: { updatedAt: now } },
+      );
+      if (!stored.matchedCount) {
+        if (!(await conversations.findOne(owner, { projection: { _id: 1 } })))
+          return missing(res);
         return fail(
           res,
-          400,
-          "INVALID_INPUT",
-          "Enter a question of up to 2000 characters and a supported language",
+          409,
+          "CONVERSATION_FULL",
+          "Start a new conversation to continue",
         );
-      const { text, conversationId } = input.data;
-      const language =
-        input.data.language ?? res.locals.user.preferredLanguage ?? "en";
-      const userId: ObjectId = res.locals.user._id;
-      const id = new ObjectId(conversationId);
-      const owner = { _id: id, userId };
-      let previous: string | undefined;
-      if (conversationId) {
-        const current = await conversations.findOne(owner, {
-          projection: { turns: { $slice: -1 } },
-        });
-        if (!current) return missing(res);
-        previous = current.turns.at(-1)?.text;
       }
-      const result = await answerQuestion(
-        text,
-        language,
-        (query) => searchEvidence(database, query),
-        selector,
-        previous,
-      );
-      const now = new Date();
-      const turn: StoredTurn = {
-        id: new ObjectId().toHexString(),
-        text,
-        language,
+    } else {
+      await conversations.insertOne({
+        ...owner,
+        title: Array.from(text).slice(0, 80).join(""),
+        turns: [turn],
         createdAt: now,
-        ...result,
-      };
-      if (conversationId) {
-        // Recheck ownership, existence and capacity at commit, including concurrent writes/deletes.
-        const stored = await conversations.updateOne(
-          { ...owner, [`turns.${maxTurns - 1}`]: { $exists: false } },
-          { $push: { turns: turn }, $set: { updatedAt: now } },
-        );
-        if (!stored.matchedCount) {
-          if (!(await conversations.findOne(owner, { projection: { _id: 1 } })))
-            return missing(res);
-          return fail(
-            res,
-            409,
-            "CONVERSATION_FULL",
-            "Start a new conversation to continue",
-          );
-        }
-      } else {
-        await conversations.insertOne({
-          ...owner,
-          title: Array.from(text).slice(0, 80).join(""),
-          turns: [turn],
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-      res.json({
-        success: true,
-        data: {
-          conversationId: id.toHexString(),
-          messageId: turn.id,
-          ...result,
-        },
+        updatedAt: now,
       });
-    },
-  );
+    }
+    res.json({
+      success: true,
+      data: {
+        conversationId: id.toHexString(),
+        messageId: turn.id,
+        ...result,
+      },
+    });
+  });
   routes.get("/conversations", async (req, res) => {
     const page = pageSchema.safeParse(req.query);
     if (!page.success)
@@ -197,6 +194,69 @@ export function chatRoutes(db: Database) {
       data: { id: item._id.toHexString(), title: item.title },
     });
   });
+  routes.patch(
+    "/conversations/:id/turns/:messageId",
+    limitAnswers,
+    async (req, res) => {
+      const input = chatRequestSchema.pick({ text: true }).safeParse(req.body);
+      if (!input.success)
+        return fail(
+          res,
+          400,
+          "INVALID_INPUT",
+          "Enter a question of up to 2000 characters",
+        );
+      const owner = res.locals.conversation;
+      const item = await conversations.findOne(owner);
+      if (!item) return missing(res);
+      const index = item.turns.findIndex(
+        (turn) => turn.id === req.params.messageId,
+      );
+      const original = item.turns[index];
+      if (!original) return missing(res);
+      const { text } = input.data;
+      const result = await answerQuestion(
+        text,
+        original.language,
+        (query) => searchEvidence(database, query),
+        selector,
+        item.turns[index - 1]?.text,
+      );
+      const now = new Date();
+      const turn: StoredTurn = {
+        ...result,
+        text,
+        language: original.language,
+        id: new ObjectId().toHexString(),
+        createdAt: now,
+      };
+      const saved = await conversations.updateOne(
+        {
+          ...owner,
+          [`turns.${index}.id`]: original.id,
+          ...(index > 0
+            ? { [`turns.${index - 1}.id`]: item.turns[index - 1].id }
+            : {}),
+        },
+        { $set: { [`turns.${index}`]: turn, updatedAt: now } },
+      );
+      if (!saved.matchedCount)
+        return fail(
+          res,
+          409,
+          "CONVERSATION_CHANGED",
+          "This conversation changed. Reopen it and try again.",
+        );
+      res.json({
+        success: true,
+        data: {
+          conversationId: item._id.toHexString(),
+          messageId: turn.id,
+          ...result,
+        },
+      });
+    },
+  );
   routes.delete("/conversations/:id", async (_req, res) => {
     const result = await conversations.deleteOne(res.locals.conversation);
     if (!result.deletedCount) return missing(res);

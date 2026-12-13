@@ -291,6 +291,7 @@ test(
     const { conversationId, messageId, kind } = (await first.json()).data;
     assert.equal(kind, "medical");
     const path = `/conversations/${conversationId}`;
+    const editPath = `${path}/turns/${messageId}`;
     const feedback = {
       conversationId,
       messageId,
@@ -300,6 +301,7 @@ test(
     for (const [target, method, body] of [
       [path, "GET", undefined],
       [path, "PATCH", { title: "stolen" }],
+      [editPath, "PATCH", { text: "stolen" }],
       [path, "DELETE", undefined],
       ["/chat", "POST", { conversationId, text: "I have chest pain" }],
       ["/feedback", "POST", feedback],
@@ -345,6 +347,22 @@ test(
     assert.deepEqual(
       (await (await request("/conversations?limit=1")).json()).data,
       [{ id: conversationId, title: "My notes" }],
+    );
+    const beforeEdit = (await (await request(path)).json()).data.turns;
+    const edit = await request(editPath, "PATCH", {
+      text: "I have chest pain",
+    });
+    assert.equal(edit.status, 200);
+    const edited = (await edit.json()).data;
+    assert.equal(edited.kind, "emergency");
+    const afterEdit = (await (await request(path)).json()).data.turns;
+    assert.equal(afterEdit[0].id, edited.messageId);
+    assert.equal(afterEdit[0].text, "I have chest pain");
+    assert.equal(afterEdit[0].rating, undefined);
+    assert.deepEqual(afterEdit.slice(1), beforeEdit.slice(1));
+    assert.equal(
+      (await request(editPath, "PATCH", { text: "Stale edit" })).status,
+      404,
     );
     assert.equal((await request(path, "DELETE")).status, 200);
     assert.equal((await request(path)).status, 404);

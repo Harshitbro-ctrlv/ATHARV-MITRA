@@ -82,6 +82,8 @@ export default function ReaderConversation({
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  const [promptEdit, setPromptEdit] = useState<{ id: string; text: string }>();
+  const [editError, setEditError] = useState("");
   const [editing, setEditing] = useState<ConversationSummary>();
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState<ConversationSummary>();
@@ -377,6 +379,49 @@ export default function ReaderConversation({
       setBusy(false);
     }
   }
+  async function savePrompt(event: FormEvent, turn: ChatTurn) {
+    event.preventDefault();
+    const text = promptEdit?.text.trim();
+    if (!conversation || busy || !text || text === turn.text) return;
+    setBusy(true);
+    setEditError("");
+    try {
+      const result = await run((token) =>
+        accountRequest(
+          apiBase,
+          "/conversations/" +
+            encodeURIComponent(conversation.id) +
+            "/turns/" +
+            encodeURIComponent(turn.id),
+          "PATCH",
+          chatResultSchema,
+          { text },
+          token,
+        ),
+      );
+      setTurns((current) =>
+        current.map((item) =>
+          item.id === turn.id
+            ? {
+                id: result.messageId,
+                text,
+                language: turn.language,
+                answer: result.answer,
+                sources: result.sources,
+                kind: result.kind,
+              }
+            : item,
+        ),
+      );
+      setPromptEdit(undefined);
+      setReceipt("Prompt updated.");
+      setReload((value) => value + 1);
+    } catch (error) {
+      setEditError(readerError(error, "Could not save your edit. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function copyMessage(text: string, kind: "Prompt" | "Answer") {
     setError("");
     setReceipt("");
@@ -602,41 +647,80 @@ export default function ReaderConversation({
                 )}
                 {turns.map((turn) => (
                   <article className="rd-turn" key={turn.id}>
-                    <h3 className="rd-question">{turn.text}</h3>
-                    <div className="rd-prompt-actions">
-                      <button
-                        type="button"
-                        className="rd-icon-action"
-                        aria-label="Copy prompt"
-                        title="Copy prompt"
-                        onClick={() => void copyMessage(turn.text, "Prompt")}
+                    {promptEdit?.id === turn.id ? (
+                      <form
+                        className="rd-prompt-editor"
+                        onSubmit={(event) => void savePrompt(event, turn)}
                       >
-                        <Copy size={17} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="rd-icon-action"
-                        aria-label="Edit prompt"
-                        title="Edit prompt"
-                        disabled={busy}
-                        onClick={() => {
-                          if (draft.trim()) {
-                            setReceipt(
-                              "Send or clear your current draft before editing a prompt.",
-                            );
-                            textarea.current?.focus();
-                            return;
-                          }
-                          setDraft(turn.text);
-                          setReceipt(
-                            "Edit your prompt, then send it as a new question.",
-                          );
-                          textarea.current?.focus();
-                        }}
-                      >
-                        <Pencil size={17} aria-hidden="true" />
-                      </button>
-                    </div>
+                        <label>
+                          Edit prompt
+                          <textarea
+                            autoFocus
+                            maxLength={2000}
+                            rows={3}
+                            value={promptEdit.text}
+                            readOnly={busy}
+                            onChange={(event) =>
+                              setPromptEdit({
+                                id: turn.id,
+                                text: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        {editError && <p role="alert">{editError}</p>}
+                        <div className="rd-actions">
+                          <button
+                            type="button"
+                            className="rd-outline"
+                            disabled={busy}
+                            onClick={() => setPromptEdit(undefined)}
+                          >
+                            Cancel edit
+                          </button>
+                          <button
+                            className="rd-primary"
+                            disabled={
+                              busy ||
+                              !promptEdit.text.trim() ||
+                              promptEdit.text.trim() === turn.text
+                            }
+                          >
+                            {busy ? "Updating…" : "Save and regenerate"}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <h3 className="rd-question">{turn.text}</h3>
+                        <div className="rd-prompt-actions">
+                          <button
+                            type="button"
+                            className="rd-icon-action"
+                            aria-label="Copy prompt"
+                            title="Copy prompt"
+                            onClick={() =>
+                              void copyMessage(turn.text, "Prompt")
+                            }
+                          >
+                            <Copy size={17} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="rd-icon-action"
+                            aria-label="Edit prompt"
+                            title="Edit prompt"
+                            disabled={busy}
+                            onClick={() => {
+                              setEditError("");
+                              setPromptEdit({ id: turn.id, text: turn.text });
+                            }}
+                          >
+                            <Pencil size={17} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                     <p className="rd-response-label">
                       {turn.kind === "insufficient"
                         ? "Evidence unavailable"

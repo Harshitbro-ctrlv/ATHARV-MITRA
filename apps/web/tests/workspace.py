@@ -99,6 +99,13 @@ def exercise(browser):
         elif path == "/conversations":
             reply([{"id": CONVERSATION_ID, "title": conversation["title"]}]
                   if conversation["turns"] else [])
+        elif path.startswith("/conversations/" + CONVERSATION_ID + "/turns/") and method == "PATCH":
+            original = conversation["turns"][0]
+            assert path.endswith("/" + original["id"])
+            turn = {**original, "id": "e" * 24, "text": request.post_data_json["text"],
+                    "answer": "The edited question was answered."}
+            conversation["turns"][0] = turn
+            reply({**turn, "conversationId": CONVERSATION_ID, "messageId": turn["id"]})
         elif path == "/conversations/" + CONVERSATION_ID:
             if method == "PATCH":
                 conversation["title"] = request.post_data_json["title"]
@@ -243,7 +250,14 @@ def exercise(browser):
     button("Copy answer").click()
     assert "The fixture cites the edition below." in page.evaluate("navigator.clipboard.readText()")
     button("Edit prompt").click()
-    expect(page.get_by_label("Ask a follow-up")).to_have_value("Tell me about water")
+    expect(page.get_by_role("textbox", name="Edit prompt", exact=True)).to_have_value("Tell me about water")
+    expect(page.get_by_label("Ask a follow-up")).to_have_value("")
+    page.get_by_role("textbox", name="Edit prompt", exact=True).fill("How is water described?")
+    button("Save and regenerate").click()
+    expect(page.get_by_text("The edited question was answered.")).to_be_visible()
+    expect(page.locator(".rd-turn")).to_have_count(1)
+    page.reload()
+    expect(page.get_by_role("heading", name="How is water described?")).to_be_visible()
     page.get_by_label("Ask a follow-up").fill("Keep this draft")
     button("Image").click()
     expect(page.get_by_role("heading", name="Describe an image")).to_be_visible()

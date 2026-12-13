@@ -1135,3 +1135,16 @@
 .rd-feedback button.rd-icon-action {
   padding: 0;
 }
+
+.rd-prompt-editor {
+  width: min(100%, 36rem);
+  margin-inline-start: auto;
+  margin-block-end: 16px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--tint);
+}
+.rd-prompt-editor .rd-actions {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
