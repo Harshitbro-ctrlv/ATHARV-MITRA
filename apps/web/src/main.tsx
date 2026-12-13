@@ -118,10 +118,11 @@ function Library() {
                 fetchPriority="high"
               />
               <div className="heroCopy">
-                <h1>Explore the wisdom of the Atharvaveda.</h1>
+                <h1>Ayurvedic wisdom for everyday wellbeing</h1>
                 <p className="lede">
-                  Ask questions, read published sources, and explore traditional
-                  knowledge through text, voice and images.
+                  Explore traditional Ayurvedic home practices for everyday
+                  concerns like digestion and seasonal discomfort, and discover
+                  the wisdom of India's Vedic heritage.
                 </p>
                 <a className="gold" href="#reader">
                   Start exploring <span aria-hidden="true">→</span>

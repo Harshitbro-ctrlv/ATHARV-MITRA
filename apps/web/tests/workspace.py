@@ -141,7 +141,7 @@ def exercise(browser):
         ).click()
 
     page.goto(ORIGIN)
-    expect(page.get_by_role("heading", name="Explore the wisdom of the Atharvaveda.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Ayurvedic wisdom for everyday wellbeing")).to_be_visible()
     capture("mobile-landing")
     page.set_viewport_size({"width": 1440, "height": 900})
     capture("desktop-landing")
