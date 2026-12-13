@@ -159,7 +159,7 @@ def exercise(browser):
     page.get_by_label("Email", exact=True).fill(profile["email"])
     page.get_by_label("Password", exact=True).fill("fixture-password")
     button("Create account").click()
-    expect(page.get_by_role("heading", name="What would you like to explore?")).to_be_visible()
+    expect(page.get_by_role("heading", name="Ayurveda for everyday wellbeing")).to_be_visible()
     capture("mobile-chat")
     button("Menu").click()
     drawer = page.get_by_role("dialog", name="Reader navigation")

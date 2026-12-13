@@ -573,8 +573,8 @@ export default function ReaderConversation({
                   {conversation
                     ? conversation.title
                     : hi
-                      ? "आप अथर्ववेद के बारे में क्या जानना चाहते हैं?"
-                      : "What would you like to explore?"}
+                      ? "रोज़मर्रा की सेहत के लिए आयुर्वेद"
+                      : "Ayurveda for everyday wellbeing"}
                 </h2>
                 {conversation && (
                   <button
@@ -590,8 +590,8 @@ export default function ReaderConversation({
                 <>
                   <p className="rd-intro">
                     {hi
-                      ? "अथर्ववेद पर प्रश्न पूछें और प्रकाशित स्रोत पढ़ें।"
-                      : "Ask about the Atharvaveda and read the published passages behind the answers."}
+                      ? "पाचन, मौसमी तकलीफ़ों और रोज़मर्रा की सेहत पर सवाल पूछें। भारत की वैदिक परंपरा और प्रकाशित स्रोतों को जानें।"
+                      : "Ask about digestion, seasonal discomfort and everyday wellbeing. Explore India's Vedic tradition and read the published sources."}
                   </p>
                   <div className="rd-topics" aria-label="Suggested questions">
                     {startingPoints.map((point) => (
