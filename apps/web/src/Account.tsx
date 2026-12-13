@@ -11,6 +11,9 @@ import {
   BookOpen,
   History,
   Menu,
+  Ellipsis,
+  Search,
+  Share2,
   MessageCircle,
   PanelLeft,
   Plus,
@@ -82,6 +85,12 @@ function Dashboard({
   const opener = useRef<HTMLButtonElement>(null);
   const [newChat, setNewChat] = useState(0);
   const [deleteRequest, setDeleteRequest] = useState<ConversationSummary>();
+  const [chat, setChat] = useState<{
+    conversation: ConversationSummary;
+    text: string;
+  }>();
+  const [findRequest, setFindRequest] = useState(0);
+  const [shareNotice, setShareNotice] = useState("");
   const [recent, setRecent] = useState<ConversationSummary[]>([]);
   function setView(next: ReaderView) {
     if (drawer.current?.open) drawer.current.close();
@@ -107,6 +116,28 @@ function Dashboard({
     return true;
   });
   const current = views.includes(view) ? view : "chat";
+  const activeChat = current === "chat" ? chat : undefined;
+  async function shareChat() {
+    if (!activeChat) return;
+    setShareNotice("");
+    try {
+      if (
+        navigator.share &&
+        (!navigator.canShare || navigator.canShare({ text: activeChat.text }))
+      ) {
+        await navigator.share({
+          title: activeChat.conversation.title,
+          text: activeChat.text,
+        });
+      } else {
+        await navigator.clipboard.writeText(activeChat.text);
+        setShareNotice("Conversation copied for sharing.");
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        setShareNotice("Could not share this conversation.");
+    }
+  }
   async function logout() {
     setLoggingOut(true);
     setError("");
@@ -189,6 +220,7 @@ function Dashboard({
     </>
   );
   function startChat() {
+    setShareNotice("");
     setNewChat((value) => value + 1);
     setView("chat");
   }
@@ -220,10 +252,12 @@ function Dashboard({
           <span className="rd-nav-label">Atharv Mitra</span>
         </button>
         <div className="rd-sidebar-content" id="reader-sidebar-content">
-          <button className="rd-primary" onClick={startChat}>
-            <Plus size={18} aria-hidden="true" />{" "}
-            <span className="rd-nav-label">New chat</span>
-          </button>
+          {(current !== "chat" || activeChat) && (
+            <button className="rd-primary" onClick={startChat}>
+              <Plus size={18} aria-hidden="true" />{" "}
+              <span className="rd-nav-label">New chat</span>
+            </button>
+          )}
           {navigation}
         </div>
       </aside>
@@ -249,9 +283,11 @@ function Dashboard({
           </div>
           <div className="rd-drawer-body">{navigation}</div>
           <div className="rd-drawer-footer">
-            <button className="rd-primary" onClick={startChat}>
-              <Plus size={19} aria-hidden="true" /> New chat
-            </button>
+            {(current !== "chat" || activeChat) && (
+              <button className="rd-primary" onClick={startChat}>
+                <Plus size={19} aria-hidden="true" /> New chat
+              </button>
+            )}
             <ThemeToggle />
           </div>
         </div>
@@ -269,16 +305,73 @@ function Dashboard({
           </button>
           <span className="rd-workspace-title">{readerViews[current]}</span>
           <ThemeToggle />
-          <button
-            className="rd-outline rd-mobile-voice rd-mobile-icon"
-            aria-label="Voice conversation"
-            onClick={() => {
-              location.hash = "#reader/voice";
-            }}
+          <div
+            className={
+              "rd-chat-header-actions" +
+              (activeChat ? " rd-chat-header-active" : "")
+            }
           >
-            <AudioLines size={21} aria-hidden="true" />
-          </button>
+            <button
+              className="rd-outline rd-mobile-voice rd-mobile-icon"
+              aria-label="Voice conversation"
+              onClick={() => {
+                location.hash = "#reader/voice";
+              }}
+            >
+              <AudioLines size={21} aria-hidden="true" />
+            </button>
+            {activeChat && (
+              <details
+                className="rd-chat-menu"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget))
+                    event.currentTarget.open = false;
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector("summary")?.focus();
+                  }
+                }}
+              >
+                <summary aria-label="Chat actions" title="Chat actions">
+                  <Ellipsis size={22} aria-hidden="true" />
+                </summary>
+                <div
+                  className="rd-chat-menu-panel"
+                  onClick={(event) => {
+                    const details = event.currentTarget.closest("details");
+                    if (details) details.open = false;
+                  }}
+                >
+                  <button type="button" onClick={startChat}>
+                    <Plus size={18} aria-hidden="true" /> New chat
+                  </button>
+                  <button type="button" onClick={() => void shareChat()}>
+                    <Share2 size={18} aria-hidden="true" /> Share
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteRequest(activeChat.conversation)}
+                  >
+                    <Trash2 size={18} aria-hidden="true" /> Delete chat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFindRequest((value) => value + 1)}
+                  >
+                    <Search size={18} aria-hidden="true" /> Find in chat
+                  </button>
+                </div>
+              </details>
+            )}
+          </div>
         </header>
+        {shareNotice && activeChat && (
+          <p className="rd-share-notice" role="status">
+            {shareNotice}
+          </p>
+        )}
         <div
           className={
             "rd-content" + (current === "chat" ? " rd-content-chat" : "")
@@ -296,6 +389,8 @@ function Dashboard({
             bookmarks={bookmarks}
             newChatRequest={newChat}
             onRecent={setRecent}
+            onActiveChat={setChat}
+            findRequest={findRequest}
             deleteRequest={deleteRequest}
             onDeleteRequestHandled={() => setDeleteRequest(undefined)}
             openMedia={(mode) => {

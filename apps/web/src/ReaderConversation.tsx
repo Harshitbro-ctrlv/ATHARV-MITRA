@@ -43,6 +43,10 @@ type ReaderConversationProps = {
   newChatRequest: number;
   deleteRequest?: ConversationSummary;
   onDeleteRequestHandled: () => void;
+  onActiveChat: (
+    chat: { conversation: ConversationSummary; text: string } | undefined,
+  ) => void;
+  findRequest: number;
   onRecent: (items: ConversationSummary[]) => void;
   openMedia: (mode: "image" | "voice") => void;
 };
@@ -76,6 +80,8 @@ export default function ReaderConversation({
   deleteRequest,
   onDeleteRequestHandled,
   onRecent,
+  onActiveChat,
+  findRequest,
   openMedia,
 }: ReaderConversationProps) {
   const [conversation, setConversation] = useState<ConversationSummary>();
@@ -83,6 +89,59 @@ export default function ReaderConversation({
   const drafts = useRef(new Map<string, string>());
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [find, setFind] = useState<{
+    conversationId: string;
+    query: string;
+    index: number;
+  }>();
+  const findInput = useRef<HTMLInputElement>(null);
+  const handledFind = useRef(0);
+  useEffect(() => {
+    onActiveChat(
+      conversation && turns.length
+        ? {
+            conversation,
+            text: [
+              conversation.title,
+              ...turns.map((turn) => "Q: " + turn.text + "\nA: " + turn.answer),
+            ].join("\n\n"),
+          }
+        : undefined,
+    );
+  }, [conversation, turns, onActiveChat]);
+  const findOpen = Boolean(
+    conversation &&
+    find?.conversationId === conversation.id &&
+    visible &&
+    !history,
+  );
+  useEffect(() => {
+    if (
+      findRequest === handledFind.current ||
+      !conversation ||
+      !visible ||
+      history
+    )
+      return;
+    handledFind.current = findRequest;
+    setFind({ conversationId: conversation.id, query: "", index: 0 });
+  }, [findRequest, visible, history, conversation]);
+  useEffect(() => {
+    if (findOpen) findInput.current?.focus();
+  }, [findOpen, findRequest]);
+  const search = findOpen ? find?.query.trim().toLocaleLowerCase() : "";
+  const matches = search
+    ? turns.filter((turn) =>
+        (turn.text + "\n" + turn.answer).toLocaleLowerCase().includes(search),
+      )
+    : [];
+  const matchId = matches[(find?.index ?? 0) % Math.max(1, matches.length)]?.id;
+  useEffect(() => {
+    if (matchId)
+      document
+        .getElementById("reader-turn-" + matchId)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [matchId]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -582,6 +641,48 @@ export default function ReaderConversation({
           </>
         ) : (
           <>
+            {findOpen && find && (
+              <div className="rd-find-bar">
+                <input
+                  ref={findInput}
+                  type="search"
+                  aria-label="Find in chat"
+                  placeholder="Find in chat"
+                  value={find.query}
+                  onChange={(event) =>
+                    setFind({ ...find, query: event.target.value, index: 0 })
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setFind(undefined);
+                  }}
+                />
+                <span role="status">
+                  {search
+                    ? matches.length
+                      ? (find.index % matches.length) +
+                        1 +
+                        " / " +
+                        matches.length
+                      : "No matches"
+                    : ""}
+                </span>
+                <button
+                  className="rd-outline"
+                  type="button"
+                  disabled={matches.length < 2}
+                  onClick={() => setFind({ ...find, index: find.index + 1 })}
+                >
+                  Next
+                </button>
+                <button
+                  className="rd-outline"
+                  type="button"
+                  onClick={() => setFind(undefined)}
+                >
+                  Close
+                </button>
+              </div>
+            )}
             <div
               className={"rd-thread" + (turns.length ? "" : " rd-thread-empty")}
               ref={thread}
@@ -625,15 +726,6 @@ export default function ReaderConversation({
                         ? "रोज़मर्रा की सेहत के लिए आयुर्वेद"
                         : "Ayurveda for everyday wellbeing"}
                   </h2>
-                  {conversation && (
-                    <button
-                      className="rd-outline"
-                      disabled={busy}
-                      onClick={newChat}
-                    >
-                      New conversation
-                    </button>
-                  )}
                 </div>
                 {!turns.length && (
                   <>
@@ -660,7 +752,12 @@ export default function ReaderConversation({
                   </>
                 )}
                 {turns.map((turn) => (
-                  <article className="rd-turn" key={turn.id}>
+                  <article
+                    className="rd-turn"
+                    id={"reader-turn-" + turn.id}
+                    data-find-match={matchId === turn.id}
+                    key={turn.id}
+                  >
                     {promptEdit?.id === turn.id ? (
                       <form
                         className="rd-prompt-editor"
