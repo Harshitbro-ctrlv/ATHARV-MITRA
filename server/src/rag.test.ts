@@ -91,8 +91,14 @@ test("Poppler extracts the fixture page and preserves its citation", async (t) =
     "\n%%EOF";
   const file = join(dir, "fixture.pdf");
   await writeFile(file, pdf);
+  const bytes = Buffer.byteLength(pdf);
+  await assert.rejects(
+    extractPdf(file, edition, { maxBytes: bytes - 1 }).next(),
+    /Invalid PDF file size/,
+  );
   const pages = [];
-  for await (const page of extractPdf(file, edition)) pages.push(page);
+  for await (const page of extractPdf(file, edition, { maxBytes: bytes }))
+    pages.push(page);
   assert.equal(pages.length, 1);
   assert.equal(pages[0].page, 1);
   assert.equal(pages[0].passages[0].text, "Synthetic page one");

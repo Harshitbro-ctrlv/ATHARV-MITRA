@@ -20,6 +20,7 @@ export async function importSource(
   file: string,
   source: Omit<Edition, "contentHash">,
   rights: string,
+  options?: Parameters<typeof extractPdf>[2],
 ) {
   if (
     !rights.trim() ||
@@ -38,7 +39,7 @@ export async function importSource(
   const reviewPages: number[] = [];
   let claimed = false;
   try {
-    for await (const part of extractPdf(file, source)) {
+    for await (const part of extractPdf(file, source, options)) {
       if (part.page === 1) {
         // Edition identifiers are immutable. A duplicate key rejects a conflicting revision.
         await sources.updateOne(
