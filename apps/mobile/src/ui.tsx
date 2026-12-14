@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   AccessibilityInfo,
@@ -125,16 +126,23 @@ export function Page({
   footer,
   centered = false,
   follow,
+  scrollRef,
+  chat = false,
+  onAwayFromBottom,
 }: {
-  title: string;
+  title?: string;
   children: ReactNode;
   footer?: ReactNode;
   centered?: boolean;
   follow?: string;
+  scrollRef?: RefObject<ScrollView | null>;
+  chat?: boolean;
+  onAwayFromBottom?: (away: boolean) => void;
 }) {
   const { colors } = useTheme(),
     insets = useSafeAreaInsets();
-  const scroll = useRef<ScrollView>(null);
+  const internalScroll = useRef<ScrollView>(null);
+  const scroll = scrollRef ?? internalScroll;
   const lastFollow = useRef<string | undefined>(undefined);
   const nearBottom = useRef(true);
   const reduced = useReducedMotion();
@@ -155,6 +163,7 @@ export function Page({
                     nativeEvent.layoutMeasurement.height -
                     nativeEvent.contentOffset.y <
                   100;
+                onAwayFromBottom?.(!nearBottom.current);
               }
         }
         scrollEventThrottle={32}
@@ -184,25 +193,27 @@ export function Page({
         }}
       >
         {centered && <BrandMark size={76} />}
-        <Text
-          accessibilityRole="header"
-          style={{
-            fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-            fontSize: 32,
-            textAlign: centered ? "center" : undefined,
-            color: colors.text,
-          }}
-        >
-          {title}
-        </Text>
+        {title && (
+          <Text
+            accessibilityRole="header"
+            style={{
+              fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
+              fontSize: 32,
+              textAlign: centered ? "center" : undefined,
+              color: colors.text,
+            }}
+          >
+            {title}
+          </Text>
+        )}
         {children}
       </ScrollView>
       {footer && (
         <View
           style={{
-            borderTopWidth: 1,
+            borderTopWidth: chat ? 0 : 1,
             borderColor: colors.line,
-            backgroundColor: colors.card,
+            backgroundColor: chat ? colors.background : colors.card,
           }}
         >
           <View

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   Animated,
+  Alert,
   Easing,
   Modal,
   Pressable,
@@ -11,23 +12,32 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
+import Feather from "@expo/vector-icons/Feather";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useHistory } from "./library";
-import { useCopy, useSession } from "./session";
-import { BrandMark, useTheme } from "./ui";
+import { request, useCopy, useSession } from "./session";
+import { BrandMark, ErrorText, useTheme } from "./ui";
+import { ChatThemeToggle, IconButton, type ChatIcon } from "./chatControls";
 
 export function ReaderDrawer({
   dismiss,
   reduced,
+  activeChat,
+  conversationId,
 }: {
   dismiss: () => void;
   reduced: boolean;
+  activeChat: boolean;
+  conversationId: string;
 }) {
   const { colors } = useTheme();
   const { profile } = useSession();
   const router = useRouter();
   const t = useCopy();
   const history = useHistory();
+  const cache = useQueryClient();
   const { width } = useWindowDimensions();
   const drawerWidth = Math.min(340, width - 40);
   const animation = useRef(new Animated.Value(0)).current;
@@ -59,18 +69,44 @@ export function ReaderDrawer({
     });
   }
 
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      request("/conversations/" + encodeURIComponent(id), "DELETE", z.null()),
+    onSuccess: (_, id) => {
+      cache.setQueryData<typeof history.data>(["history"], (items) =>
+        items?.filter((item) => item.id !== id),
+      );
+      cache.removeQueries({ queryKey: ["conversation", id], exact: true });
+      cache.removeQueries({
+        queryKey: ["conversation-share", id],
+        exact: true,
+      });
+      void cache.invalidateQueries({ queryKey: ["history"] });
+      if (id === conversationId)
+        close(() => router.setParams({ id: "", fresh: String(Date.now()) }));
+    },
+  });
+
   const links = [
+    {
+      path: "/reader/workspace",
+      label: t("Workspace", "कार्यस्थल"),
+      icon: "home",
+    },
     {
       path: "/reader/history",
       label: t("Chat history", "बातचीत का इतिहास"),
+      icon: "clock",
     },
     {
       path: "/reader/library",
       label: t("Knowledge library", "ज्ञान पुस्तकालय"),
+      icon: "book-open",
     },
     {
       path: "/reader/image",
       label: t("Image observation", "चित्र का अवलोकन"),
+      icon: "image",
     },
   ] as const;
   return (
@@ -118,29 +154,38 @@ export function ReaderDrawer({
               >
                 ATHARV-MITRA
               </Text>
-              <DrawerItem label={t("Close", "बंद करें")} onPress={() => close()} />
+              <IconButton
+                icon="x"
+                label={t("Close navigation", "नेविगेशन बंद करें")}
+                onPress={() => close()}
+              />
             </View>
             <ScrollView contentContainerStyle={styles.links}>
-              <DrawerItem
-                primary
-                label={t("+ New chat", "+ नई बातचीत")}
-                onPress={() =>
-                  close(() =>
-                    router.dismissTo({
-                      pathname: "/reader/chat",
-                      params: { fresh: String(Date.now()) },
-                    }),
-                  )
-                }
-              />
+              {activeChat && (
+                <DrawerItem
+                  primary
+                  icon="edit"
+                  label={t("New chat", "नई बातचीत")}
+                  onPress={() =>
+                    close(() =>
+                      router.dismissTo({
+                        pathname: "/reader/chat",
+                        params: { fresh: String(Date.now()) },
+                      }),
+                    )
+                  }
+                />
+              )}
               {links.map((link) => (
                 <DrawerItem
                   key={link.path}
                   label={link.label}
+                  icon={link.icon}
                   onPress={() => close(() => router.navigate(link.path))}
                 />
               ))}
               <DrawerItem
+                icon="bookmark"
                 label={t("Saved passages", "सहेजे गए अंश")}
                 onPress={() =>
                   close(() =>
@@ -160,28 +205,58 @@ export function ReaderDrawer({
                     {t("Recent chats", "हाल की बातचीत")}
                   </Text>
                   {history.data.slice(0, 8).map((item) => (
-                    <DrawerItem
-                      key={item.id}
-                      label={item.title}
-                      onPress={() =>
-                        close(() =>
-                          router.dismissTo({
-                            pathname: "/reader/chat",
-                            params: { id: item.id },
-                          }),
-                        )
-                      }
-                    />
+                    <View key={item.id} style={styles.recent}>
+                      <View style={{ flex: 1 }}>
+                        <DrawerItem
+                          label={item.title}
+                          icon="message-square"
+                          onPress={() =>
+                            close(() =>
+                              router.dismissTo({
+                                pathname: "/reader/chat",
+                                params: { id: item.id },
+                              }),
+                            )
+                          }
+                        />
+                      </View>
+                      <IconButton
+                        icon="trash-2"
+                        disabled={remove.isPending}
+                        label={t("Delete chat", "चैट हटाएँ") + ": " + item.title}
+                        onPress={() =>
+                          Alert.alert(
+                            t("Delete this conversation?", "यह बातचीत हटाएँ?"),
+                            item.title,
+                            [
+                              { text: t("Cancel", "रद्द करें"), style: "cancel" },
+                              {
+                                text: t("Delete", "हटाएँ"),
+                                style: "destructive",
+                                onPress: () => remove.mutate(item.id),
+                              },
+                            ],
+                          )
+                        }
+                      />
+                    </View>
                   ))}
                 </>
               )}
+              <ErrorText error={remove.error} />
             </ScrollView>
             <View style={[styles.account, { borderColor: colors.line }]}>
-              <DrawerItem
-                label={t("Settings and account", "सेटिंग और खाता")}
-                detail={profile?.name}
-                onPress={() => close(() => router.navigate("/reader/settings"))}
-              />
+              <View style={{ flex: 1 }}>
+                <DrawerItem
+                  icon="settings"
+                  label={t("Settings and account", "सेटिंग और खाता")}
+                  detail={profile?.name}
+                  onPress={() =>
+                    close(() => router.navigate("/reader/settings"))
+                  }
+                />
+              </View>
+              <ChatThemeToggle />
             </View>
           </SafeAreaView>
         </Animated.View>
@@ -194,11 +269,13 @@ function DrawerItem({
   label,
   detail,
   primary,
+  icon,
   onPress,
 }: {
   label: string;
   detail?: string;
   primary?: boolean;
+  icon: ChatIcon;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
@@ -217,21 +294,28 @@ function DrawerItem({
         },
       ]}
     >
-      <Text
-        numberOfLines={2}
-        style={{
-          color: primary ? colors.actionText : colors.text,
-          fontSize: 15,
-          fontWeight: primary ? "700" : "500",
-        }}
-      >
-        {label}
-      </Text>
-      {detail && (
-        <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13 }}>
-          {detail}
+      <Feather
+        name={icon}
+        size={18}
+        color={primary ? colors.actionText : colors.text}
+      />
+      <View style={{ flex: 1 }}>
+        <Text
+          numberOfLines={2}
+          style={{
+            color: primary ? colors.actionText : colors.text,
+            fontSize: 15,
+            fontWeight: primary ? "700" : "500",
+          }}
+        >
+          {label}
         </Text>
-      )}
+        {detail && (
+          <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13 }}>
+            {detail}
+          </Text>
+        )}
+      </View>
     </Pressable>
   );
 }
@@ -248,7 +332,9 @@ const styles = StyleSheet.create({
   links: { paddingHorizontal: 12, paddingBottom: 16, gap: 4 },
   item: {
     minHeight: 48,
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
@@ -261,8 +347,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   account: {
+    flexDirection: "row",
+    alignItems: "center",
     marginHorizontal: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 4,
   },
+  recent: { flexDirection: "row", alignItems: "center" },
 });

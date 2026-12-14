@@ -1,15 +1,11 @@
-import { useState } from "react";
-import { Stack, useRouter } from "expo-router";
-import { Action, BrandMark, useReducedMotion, useTheme } from "../../src/ui";
-import { ReaderDrawer } from "../../src/readerDrawer";
+import { Stack } from "expo-router";
+import { useReducedMotion, useTheme } from "../../src/ui";
 import { useCopy } from "../../src/session";
 
 export default function ReaderRoutes() {
-  const router = useRouter();
   const t = useCopy();
   const { colors } = useTheme();
   const reduced = useReducedMotion();
-  const [drawer, setDrawer] = useState(false);
   return (
     <>
       <Stack
@@ -25,31 +21,7 @@ export default function ReaderRoutes() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="chat"
-          options={{
-            headerTitleAlign: "center",
-            headerTitle: () => <BrandMark size={36} />,
-            headerLeft: () => (
-              <Action
-                quiet
-                borderless
-                label={t("Menu", "मेनू")}
-                onPress={() => setDrawer(true)}
-              />
-            ),
-            headerRight: () => (
-              <Action
-                quiet
-                borderless
-                label={t("New chat", "नई चैट")}
-                onPress={() =>
-                  router.setParams({ id: "", fresh: String(Date.now()) })
-                }
-              />
-            ),
-          }}
-        />
+        <Stack.Screen name="chat" options={{ headerShown: false }} />
         <Stack.Screen
           name="history"
           options={{ title: t("History", "इतिहास") }}
@@ -64,9 +36,6 @@ export default function ReaderRoutes() {
           options={{ title: t("Settings", "सेटिंग") }}
         />
       </Stack>
-      {drawer && (
-        <ReaderDrawer reduced={reduced} dismiss={() => setDrawer(false)} />
-      )}
     </>
   );
 }
