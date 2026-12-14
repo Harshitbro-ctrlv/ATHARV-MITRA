@@ -20,6 +20,7 @@
         { "microphonePermission": "Record a question for transcription." }
       ]
     ],
+    "android": { "package": "com.atharvmitra.app" },
     "platforms": ["android", "ios"]
   }
 }

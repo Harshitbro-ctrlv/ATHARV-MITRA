@@ -9,3 +9,5 @@ File identity (SHA-256): `29a994dd655f984927552c4a0c438e5c6ead1cb4272ce17d83b1a9
 **Status:** Bibliographic record only. The rights notice on PDF page 2 identifies Agniveer as the contact for prior written permission for retrieval-system storage. Project permission for indexing, serving excerpts and multi-user access is unconfirmed. The PDF and extracted passages are outside this repository.
 
 Poppler recovered the translator from PDF page 1 and the ISBN from PDF page 2. Those checks establish searchable front matter. Verse transcription and page-to-mantra mapping still need verification. The importer supports this page count in bounded batches. Publication and validation of this edition are pending.
+
+A local Poppler audit of the supplied file confirmed the registered SHA-256 and all 2,428 page boundaries. It returned text on 2,427 pages and Devanagari Unicode on two pages. This is an extraction check. The Sanskrit text layer requires manual sampling and likely OCR or font mapping before Sanskrit retrieval and verse mapping can be validated.

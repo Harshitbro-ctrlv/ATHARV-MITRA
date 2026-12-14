@@ -29,7 +29,9 @@ export default function ImageReader() {
   const analyze = useMutation({
     mutationFn: async () => {
       if (!consent || !photo)
-        throw new Error("Select an image and confirm consent.");
+        throw new Error(
+          t("Select an image and confirm consent.", "चित्र चुनें और सहमति दें।"),
+        );
       return upload(
         new File(photo.uri),
         "/vision/analyze?language=" + profile!.preferredLanguage,
@@ -42,7 +44,12 @@ export default function ImageReader() {
   const pick = useMutation({
     mutationFn: async (camera: boolean) => {
       if (camera && !(await Picker.requestCameraPermissionsAsync()).granted)
-        throw new Error("Camera permission is required to take a photo.");
+        throw new Error(
+          t(
+            "Allow camera access in Android settings or choose a photo from the library.",
+            "Android सेटिंग में कैमरा अनुमति दें या फ़ोटो लाइब्रेरी से चित्र चुनें।",
+          ),
+        );
       const options: Picker.ImagePickerOptions = {
         mediaTypes: ["images"],
         quality: 0.75,
@@ -56,10 +63,15 @@ export default function ImageReader() {
         file = new File(asset.uri),
         type = file.type || asset.mimeType;
       if (type !== "image/jpeg" && type !== "image/png")
-        throw new Error("Choose a JPEG or PNG image.");
+        throw new Error(
+          t("Choose a JPEG or PNG image.", "JPEG या PNG चित्र चुनें।"),
+        );
       if (!file.size || file.size > mediaByteLimit)
-        throw new Error("Choose an image under 4 MiB.");
+        throw new Error(
+          t("Choose a nonempty image up to 4 MiB.", "4 MiB तक का चित्र चुनें।"),
+        );
       setPhoto({ uri: asset.uri, type });
+      setContext("");
       setConsent(false);
       analyze.reset();
     },
@@ -74,7 +86,14 @@ export default function ImageReader() {
       </Body>
       {status.isFetching && <Loading />}
       <ErrorText error={status.error} />
-      {status.data?.vision === false && (
+      {status.isError && (
+        <Action
+          quiet
+          label={t("Retry service check", "सेवा फिर जाँचें")}
+          onPress={() => void status.refetch()}
+        />
+      )}
+      {!status.isError && status.data?.vision === false && (
         <Body>
           {t("The vision provider is unavailable.", "चित्र सेवा उपलब्ध नहीं है।")}
         </Body>
@@ -138,7 +157,13 @@ export default function ImageReader() {
                 ? t("Analyzing…", "विश्लेषण जारी…")
                 : t("Analyze image", "चित्र का विश्लेषण करें")
             }
-            disabled={!consent || !status.data?.vision || analyze.isPending}
+            disabled={
+              !consent ||
+              status.isError ||
+              !status.data?.vision ||
+              analyze.isPending ||
+              pick.isPending
+            }
             onPress={() => analyze.mutate()}
           />
         </Card>
