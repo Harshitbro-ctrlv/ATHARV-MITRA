@@ -92,12 +92,33 @@ function HistoryItem({ item }: { item: ConversationSummary }) {
 export default function History() {
   const t = useCopy(),
     query = useHistory();
+  const [search, setSearch] = useState("");
+  const results = query.data?.filter(({ title }) =>
+    title.toLowerCase().includes(search.trim().toLowerCase()),
+  );
   return (
     <Page title={t("Conversation history", "बातचीत का इतिहास")}>
       <Action
         label={t("New conversation", "नई बातचीत")}
-        onPress={() => router.push("/reader/chat")}
+        onPress={() =>
+          router.dismissTo({
+            pathname: "/reader/chat",
+            params: { fresh: String(Date.now()) },
+          })
+        }
       />
+      {!!query.data?.length && (
+        <Field
+          label={t("Search conversations", "बातचीत खोजें")}
+          value={search}
+          onChangeText={setSearch}
+        />
+      )}
+      {!!query.data?.length && results?.length === 0 && (
+        <Body muted>
+          {t("No matching conversations.", "कोई मेल खाती बातचीत नहीं मिली।")}
+        </Body>
+      )}
       {query.isFetching && <Loading />}
       <ErrorText error={query.error} />
       {query.isError && (
@@ -115,7 +136,7 @@ export default function History() {
           )}
         </Body>
       )}
-      {query.data?.map((item) => (
+      {results?.map((item) => (
         <HistoryItem key={item.id} item={item} />
       ))}
     </Page>

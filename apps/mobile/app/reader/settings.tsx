@@ -55,6 +55,7 @@ export default function Settings() {
             <Action
               key={code}
               quiet={lang !== code}
+              selected={lang === code}
               label={code === "en" ? "English" : "हिन्दी"}
               onPress={() => setLang(code)}
             />
@@ -77,6 +78,8 @@ export default function Settings() {
             <Action
               key={choice}
               quiet={theme !== choice}
+              selected={theme === choice}
+              disabled={appearance.isPending}
               label={
                 {
                   system: t("System", "सिस्टम"),

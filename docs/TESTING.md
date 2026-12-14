@@ -19,3 +19,25 @@ With staging MongoDB and the same retrieval and chat provider settings as the ta
     pnpm --filter @atharv/server exec tsx src/rag/run-evaluation.ts /path/to/reviewed-cases.json
 
 The report includes retrieval mode, citation validity, citation relevance, abstention and latency. It lists passage IDs, edition IDs and PDF pages without printing passage text or questions. Model-assisted runs may consume provider quota. Check the cited PDF pages and rate the answers for faithfulness separately before releasing an edition.
+
+## Test the Android app
+
+### Quick preview with Expo Go
+
+From the repository root, install the pinned dependencies with `pnpm install --frozen-lockfile`. On an Android phone with an Expo Go version compatible with SDK 54, join the same Wi-Fi network as the development computer. From the repository root run:
+
+    EXPO_PUBLIC_API_URL=https://atharv-mitra.vercel.app/api/v1 pnpm --filter @atharv/mobile start --lan
+
+Open Expo Go and scan the terminal QR code. To use the Android Studio emulator on the same PC, start an Android virtual device with Google Play support, install an SDK 54-compatible Expo Go, and press **a** in the Expo terminal. If using a local backend instead of Vercel, set the API URL to `http://10.0.2.2:4100/api/v1` for the standard Android emulator or the development machine's LAN IP for a physical phone.
+
+### Install an APK
+
+Run from `apps/mobile` using an Expo account with access to this project:
+
+    npx eas-cli@latest login
+    npx eas-cli@latest init
+    npx eas-cli@latest build --platform android --profile preview
+
+EAS prompts for Android signing credentials when needed. Download the resulting APK from the EAS build page to your Android phone, open it, and allow installation from that download source if Android asks. For a running emulator or a device connected with USB debugging, use `adb install -r /path/to/atharv-mitra.apk`. The preview profile embeds the public Vercel API URL and web share origin. Change them to staging endpoints when testing against a staging backend.
+
+With a test account, verify the drawer with Android Back and the close button, switch all three theme modes and relaunch, send and edit a chat, open a cited page, branch or share a test conversation, then revoke the link. Try the keyboard on a small display, turn on **Remove animations**, and check denied microphone and camera permissions. Actual sign-in, retrieval, media, and sharing depend on the selected backend.

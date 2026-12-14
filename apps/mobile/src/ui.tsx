@@ -2,10 +2,12 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
@@ -80,6 +82,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     </ThemeContext.Provider>
   );
 }
+export function useReducedMotion() {
+  const [reduced, setReduced] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((preference) => {
+        if (live) setReduced(preference);
+      })
+      .catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      setReduced,
+    );
+    return () => {
+      live = false;
+      subscription.remove();
+    };
+  }, []);
+  return reduced;
+}
 export const useTheme = () => useContext(ThemeContext);
 export function BrandMark({ size = 48 }: { size?: number }) {
   return (
@@ -102,14 +124,20 @@ export function Page({
   children,
   footer,
   centered = false,
+  follow,
 }: {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   centered?: boolean;
+  follow?: string;
 }) {
   const { colors } = useTheme(),
     insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollView>(null);
+  const lastFollow = useRef<string | undefined>(undefined);
+  const nearBottom = useRef(true);
+  const reduced = useReducedMotion();
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -117,6 +145,32 @@ export function Page({
       keyboardVerticalOffset={insets.top + 46}
     >
       <ScrollView
+        ref={scroll}
+        onScroll={
+          follow === undefined
+            ? undefined
+            : ({ nativeEvent }) => {
+                nearBottom.current =
+                  nativeEvent.contentSize.height -
+                    nativeEvent.layoutMeasurement.height -
+                    nativeEvent.contentOffset.y <
+                  100;
+              }
+        }
+        scrollEventThrottle={32}
+        onContentSizeChange={
+          follow === undefined
+            ? undefined
+            : () => {
+                if (follow !== lastFollow.current) {
+                  const animate = lastFollow.current !== undefined && !reduced;
+                  lastFollow.current = follow;
+                  if (nearBottom.current && follow)
+                    scroll.current?.scrollToEnd({ animated: animate });
+                }
+              }
+        }
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           flexGrow: centered ? 1 : undefined,
@@ -223,17 +277,21 @@ export function Action({
   onPress,
   quiet = false,
   disabled = false,
+  borderless = false,
+  selected,
 }: {
   label: string;
   onPress: () => void;
   quiet?: boolean;
   disabled?: boolean;
+  borderless?: boolean;
+  selected?: boolean;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected }}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => ({
@@ -243,9 +301,13 @@ export function Action({
         paddingHorizontal: 15,
         paddingVertical: 9,
         borderRadius: 10,
-        borderWidth: 1,
+        borderWidth: borderless ? 0 : 1,
         borderColor: quiet ? colors.line : colors.action,
-        backgroundColor: quiet ? colors.card : colors.action,
+        backgroundColor: borderless
+          ? "transparent"
+          : quiet
+            ? colors.card
+            : colors.action,
         opacity: disabled ? 0.55 : pressed ? 0.8 : 1,
       })}
     >
@@ -276,12 +338,16 @@ export function Row({ children }: { children: ReactNode }) {
     </View>
   );
 }
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({
+  label,
+  hideLabel,
+  ...props
+}: TextInputProps & { label: string; hideLabel?: boolean }) {
   const { colors } = useTheme();
   const { style, ...input } = props;
   return (
     <View style={{ gap: 6 }}>
-      <Body>{label}</Body>
+      {!hideLabel && <Body>{label}</Body>}
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
