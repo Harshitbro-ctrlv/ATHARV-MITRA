@@ -23,3 +23,13 @@ From the repository root, export MONGODB_URI and run the trusted operator comman
     pnpm --filter @atharv/server exec tsx src/library/import.ts /path/to/approved.pdf edition-id "Edition title" en "Reuse basis"
 
 Extraction runs in 16-page batches with a 5,000-page ceiling. Every passage retains its original PDF page. Only completed editions without pages flagged for OCR review become searchable. Repeating a completed import reuses the edition. After an interruption, rerun the command with identical inputs to re-extract and upsert the same passage IDs. Sign in on the web to search MongoDB's text index. Results are capped at 20. This is keyword search.
+
+### Import a Hindi scan
+
+Use the local operator command for PDFs up to 128 MiB. Keep each volume intact so a citation can use the original PDF page. The upload route retains its existing limits. Set `ATHARV_OCR_LANGUAGES=hin+san` with the matching Hindi and Sanskrit Tesseract language data installed. Set `TESSDATA_PREFIX` if the language pack files are in a custom directory.
+
+For the archive scan, after verifying reuse rights, use:
+
+    ATHARV_OCR_LANGUAGES=hin+san pnpm --filter @atharv/server exec tsx src/library/import.ts /path/to/2015.312222.Atharvaveda-Ka.pdf satwalekar-archive-2015-312222 "Atharvaveda Ka Subodh Bhashya (archive scan)" hi "Documented reuse basis"
+
+The 402-page archive PDF has no text layer. OCR output enters the existing review queue. Check the text and verse labels against the original page images before approving pages and running semantic indexing. This workflow uses local OCR. Benchmark Sarvam on representative, approved pages before sending any corpus files to an external OCR provider.

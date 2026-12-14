@@ -9,7 +9,15 @@ const db = await openDatabase(process.env.MONGODB_URI);
 try {
   console.info(
     JSON.stringify(
-      await importSource(db.client.db(), file, { id, title, language }, rights),
+      await importSource(
+        db.client.db(),
+        file,
+        { id, title, language },
+        rights,
+        {
+          maxBytes: 128 * 1024 * 1024,
+        },
+      ),
     ),
   );
 } finally {

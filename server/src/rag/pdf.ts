@@ -9,14 +9,14 @@ const run = promisify(execFile);
 export async function* extractPdf(
   file: string,
   source: Omit<Edition, "contentHash">,
-  ocr = configuredOcr(),
+  { maxBytes = 32 * 1024 * 1024, ocr = configuredOcr() } = {},
 ) {
   const path = resolve(file),
     handle = await open(path, "r");
   const hash = createHash("sha256");
   try {
     const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > 32 * 1024 * 1024)
+    if (!stat.isFile() || stat.size > maxBytes)
       throw new Error("Invalid PDF file size");
     const magic = Buffer.alloc(5);
     await handle.read(magic, 0, 5, 0);

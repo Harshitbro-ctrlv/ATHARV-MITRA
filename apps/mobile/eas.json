@@ -1,0 +1,12 @@
+{
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://atharv-mitra.vercel.app/api/v1",
+        "EXPO_PUBLIC_WEB_URL": "https://atharv-mitra.vercel.app"
+      }
+    }
+  }
+}

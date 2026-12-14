@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useHistory, useBookmarks } from "../../src/library";
 import { useSession, useCopy } from "../../src/session";
+import { MenuAction } from "../../src/chatControls";
 import {
   Page,
   Card,
@@ -25,8 +26,9 @@ export default function Dashboard() {
             "अथर्ववेद पर प्रश्न पूछें और संदर्भ से मूल अंश पढ़ें।",
           )}
         </Body>
-        <Action
-          label={t("Start a conversation", "नई बातचीत")}
+        <MenuAction
+          icon="edit"
+          label={t("New chat", "नई बातचीत")}
           onPress={() =>
             router.dismissTo({
               pathname: "/reader/chat",
@@ -34,13 +36,13 @@ export default function Dashboard() {
             })
           }
         />
-        <Action
-          quiet
+        <MenuAction
+          icon="book-open"
           label={t("Explore the library", "पुस्तकालय देखें")}
           onPress={() => router.push("/reader/library")}
         />
-        <Action
-          quiet
+        <MenuAction
+          icon="image"
           label={t("Explore an image", "चित्र का अवलोकन")}
           onPress={() => router.push("/reader/image")}
         />
@@ -48,6 +50,13 @@ export default function Dashboard() {
       <Heading>{t("Recent conversations", "हाल की बातचीत")}</Heading>
       {history.isLoading && <Loading />}
       <ErrorText error={history.error} />
+      {history.isError && (
+        <Action
+          quiet
+          label={t("Retry loading chats", "बातचीत फिर लोड करें")}
+          onPress={() => void history.refetch()}
+        />
+      )}
       {history.data?.length === 0 && (
         <Body muted>
           {t(
@@ -57,23 +66,23 @@ export default function Dashboard() {
         </Body>
       )}
       {history.data?.slice(0, 3).map((item) => (
-        <Action
+        <MenuAction
           key={item.id}
-          quiet
+          icon="message-square"
           label={item.title}
           onPress={() =>
             router.push({ pathname: "/reader/chat", params: { id: item.id } })
           }
         />
       ))}
-      <Action
-        quiet
+      <MenuAction
+        icon="clock"
         label={t("Conversation history", "बातचीत का इतिहास")}
         onPress={() => router.push("/reader/history")}
       />
       <Heading>{t("Your shelf", "आपकी शेल्फ़")}</Heading>
-      <Action
-        quiet
+      <MenuAction
+        icon="bookmark"
         label={
           t("Saved passages", "सहेजे गए अंश") +
           (saved.data ? ` (${saved.data.length})` : "")
@@ -85,8 +94,8 @@ export default function Dashboard() {
           })
         }
       />
-      <Action
-        quiet
+      <MenuAction
+        icon="settings"
         label={t("Account settings", "खाता सेटिंग")}
         onPress={() => router.push("/reader/settings")}
       />
