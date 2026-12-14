@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, View } from "react-native";
 import { router } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import { emptyResultSchema, userProfileSchema } from "@atharv/contracts";
@@ -11,18 +11,20 @@ import {
   Body,
   Field,
   Action,
-  Row,
   ErrorText,
+  SegmentedControl,
   useTheme,
   type Theme,
 } from "../../src/ui";
+
 export default function Settings() {
-  const { profile, setProfile, signOut } = useSession(),
-    t = useCopy(),
-    { theme, apply } = useTheme();
-  const [name, setName] = useState(profile!.name),
-    [lang, setLang] = useState<Language>(profile!.preferredLanguage),
-    [password, setPassword] = useState("");
+  const { profile, setProfile, signOut } = useSession();
+  const t = useCopy();
+  const { theme, apply } = useTheme();
+  const [name, setName] = useState(profile!.name);
+  const [lang, setLang] = useState<Language>(profile!.preferredLanguage);
+  const [password, setPassword] = useState("");
+
   const save = useMutation({
     mutationFn: () =>
       request("/users/me", "PATCH", userProfileSchema, {
@@ -31,67 +33,73 @@ export default function Settings() {
       }),
     onSuccess: setProfile,
   });
-  const appearance = useMutation({ mutationFn: apply }),
-    logout = useMutation({ mutationFn: signOut });
+
+  const appearance = useMutation({ mutationFn: apply });
+  const logout = useMutation({ mutationFn: signOut });
+
   const deletion = useMutation({
     mutationFn: () =>
       request("/users/me", "DELETE", emptyResultSchema, { password }),
     onSettled: () => setPassword(""),
   });
+
   return (
-    <Page title={t("Account settings", "खाता सेटिंग")}>
+    <Page title="">
       <Card>
         <Heading>{t("Reader profile", "पाठक प्रोफ़ाइल")}</Heading>
-        <Body muted>{profile!.email}</Body>
+        <Body muted size={14}>
+          {profile!.email}
+        </Body>
         <Field
           label={t("Name", "नाम")}
           value={name}
           onChangeText={setName}
           maxLength={100}
         />
-        <Body>{t("Preferred language", "पसंदीदा भाषा")}</Body>
-        <Row>
-          {(["en", "hi"] as const).map((code) => (
-            <Action
-              key={code}
-              quiet={lang !== code}
-              label={code === "en" ? "English" : "हिन्दी"}
-              onPress={() => setLang(code)}
-            />
-          ))}
-        </Row>
+        <View style={{ gap: 6 }}>
+          <Body muted size={13}>
+            {t("Preferred language", "पसंदीदा भाषा")}
+          </Body>
+          <SegmentedControl
+            value={lang}
+            onChange={setLang}
+            options={[
+              { value: "en", label: "English" },
+              { value: "hi", label: "हिन्दी" },
+            ]}
+          />
+        </View>
         <Action
           disabled={!name.trim() || save.isPending}
-          label={t("Save profile", "प्रोफ़ाइल सहेजें")}
+          label={
+            save.isPending
+              ? t("Saving…", "सहेजा जा रहा है…")
+              : t("Save profile", "प्रोफ़ाइल सहेजें")
+          }
           onPress={() => save.mutate()}
         />
         {save.isSuccess && (
-          <Body>{t("Profile saved.", "प्रोफ़ाइल सहेजी गई।")}</Body>
+          <Body size={14}>{t("Profile saved.", "प्रोफ़ाइल सहेजी गई।")}</Body>
         )}
         <ErrorText error={save.error} />
       </Card>
+
       <Card>
         <Heading>{t("Appearance", "दृश्य")}</Heading>
-        <Row>
-          {(["system", "light", "dark"] as Theme[]).map((choice) => (
-            <Action
-              key={choice}
-              quiet={theme !== choice}
-              label={
-                {
-                  system: t("System", "सिस्टम"),
-                  light: t("Light", "उज्ज्वल"),
-                  dark: t("Dark", "गहरा"),
-                }[choice]
-              }
-              onPress={() => appearance.mutate(choice)}
-            />
-          ))}
-        </Row>
+        <SegmentedControl<Theme>
+          value={theme}
+          onChange={(choice) => appearance.mutate(choice)}
+          options={[
+            { value: "system", label: t("System", "सिस्टम") },
+            { value: "light", label: t("Light", "उज्ज्वल") },
+            { value: "dark", label: t("Dark", "गहरा") },
+          ]}
+        />
         <ErrorText error={appearance.error} />
       </Card>
+
       <Card>
-        <Heading>{t("Privacy and account", "गोपनीयता और खाता")}</Heading>
+        <Heading>{t("Data and account", "डेटा और खाता")}</Heading>
         <Action
           quiet
           label={t("Manage conversations", "बातचीत प्रबंधित करें")}
@@ -118,7 +126,7 @@ export default function Settings() {
           autoCapitalize="none"
         />
         <Action
-          quiet
+          destructive
           disabled={!password || deletion.isPending}
           label={t("Request deletion", "खाता हटाने का अनुरोध")}
           onPress={() =>
@@ -140,13 +148,15 @@ export default function Settings() {
           }
         />
         {deletion.isSuccess && (
-          <Body>
+          <Body size={14}>
             {t("Deletion request submitted.", "खाता हटाने का अनुरोध भेजा गया।")}
           </Body>
         )}
         <ErrorText error={deletion.error} />
       </Card>
+
       <Action
+        quiet
         disabled={logout.isPending}
         label={t("Sign out", "साइन आउट")}
         onPress={() => logout.mutate()}

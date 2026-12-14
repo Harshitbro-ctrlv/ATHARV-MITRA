@@ -10,23 +10,25 @@ import {
   ErrorText,
   Loading,
 } from "../../src/ui";
+
 export default function Dashboard() {
-  const { profile } = useSession(),
-    t = useCopy(),
-    history = useHistory(),
-    saved = useBookmarks();
+  const { profile } = useSession();
+  const t = useCopy();
+  const history = useHistory();
+  const saved = useBookmarks();
+
   return (
-    <Page title={t("Welcome, ", "स्वागत है, ") + profile?.name}>
+    <Page title={t("Welcome, ", "स्वागत है, ") + (profile?.name ?? "")}>
       <Card>
         <Heading>{t("Your reading room", "आपका अध्ययन कक्ष")}</Heading>
-        <Body>
+        <Body muted size={14.5}>
           {t(
             "Ask about the Atharvaveda and follow each citation back to its source passage.",
             "अथर्ववेद पर प्रश्न पूछें और संदर्भ से मूल अंश पढ़ें।",
           )}
         </Body>
         <Action
-          label={t("Start a conversation", "नई बातचीत")}
+          label={t("New chat", "नई बातचीत")}
           onPress={() =>
             router.dismissTo({
               pathname: "/reader/chat",
@@ -41,13 +43,21 @@ export default function Dashboard() {
         />
         <Action
           quiet
-          label={t("Explore an image", "चित्र का अवलोकन")}
+          label={t("Image observation", "चित्र अवलोकन")}
           onPress={() => router.push("/reader/image")}
         />
       </Card>
+
       <Heading>{t("Recent conversations", "हाल की बातचीत")}</Heading>
       {history.isLoading && <Loading />}
       <ErrorText error={history.error} />
+      {history.isError && (
+        <Action
+          quiet
+          label={t("Retry loading chats", "बातचीत फिर लोड करें")}
+          onPress={() => void history.refetch()}
+        />
+      )}
       {history.data?.length === 0 && (
         <Body muted>
           {t(
@@ -71,6 +81,7 @@ export default function Dashboard() {
         label={t("Conversation history", "बातचीत का इतिहास")}
         onPress={() => router.push("/reader/history")}
       />
+
       <Heading>{t("Your shelf", "आपकी शेल्फ़")}</Heading>
       <Action
         quiet
@@ -87,7 +98,7 @@ export default function Dashboard() {
       />
       <Action
         quiet
-        label={t("Account settings", "खाता सेटिंग")}
+        label={t("Settings", "सेटिंग")}
         onPress={() => router.push("/reader/settings")}
       />
     </Page>

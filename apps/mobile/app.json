@@ -4,6 +4,7 @@
     "slug": "atharv-mitra",
     "icon": "./assets/banyan-logo.png",
     "scheme": "atharvmitra",
+    "userInterfaceStyle": "automatic",
     "plugins": [
       "expo-router",
       "expo-secure-store",
@@ -20,6 +21,7 @@
         { "microphonePermission": "Record a question for transcription." }
       ]
     ],
+    "android": { "package": "com.atharvmitra.app", "softwareKeyboardLayoutMode": "resize" },
     "platforms": ["android", "ios"]
   }
 }

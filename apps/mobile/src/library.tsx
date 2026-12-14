@@ -1,3 +1,5 @@
+import { Pressable, Text, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   conversationSummarySchema,
@@ -6,7 +8,8 @@ import {
 } from "@atharv/contracts";
 import { z } from "zod";
 import { request, useCopy } from "./session";
-import { Card, Heading, Body, Action, ErrorText } from "./ui";
+import { Body, ErrorText, useTheme } from "./ui";
+
 export function useHistory() {
   return useQuery({
     queryKey: ["history"],
@@ -14,6 +17,7 @@ export function useHistory() {
       request("/conversations", "GET", conversationSummarySchema.array()),
   });
 }
+
 export function useBookmarks() {
   return useQuery({
     queryKey: ["bookmarks"],
@@ -21,11 +25,14 @@ export function useBookmarks() {
       request("/library/bookmarks", "GET", libraryPassageSchema.array()),
   });
 }
+
 export function Passage({ passage }: { passage: LibraryPassage }) {
-  const t = useCopy(),
-    bookmarks = useBookmarks(),
-    cache = useQueryClient();
+  const { colors } = useTheme();
+  const t = useCopy();
+  const bookmarks = useBookmarks();
+  const cache = useQueryClient();
   const saved = bookmarks.data?.some((item) => item.id === passage.id);
+
   const toggle = useMutation({
     mutationFn: () =>
       saved
@@ -39,25 +46,71 @@ export function Passage({ passage }: { passage: LibraryPassage }) {
           }),
     onSuccess: () => cache.invalidateQueries({ queryKey: ["bookmarks"] }),
   });
+
   return (
-    <Card>
-      <Heading>{passage.title}</Heading>
-      <Body muted>
-        {t("PDF page", "PDF पृष्ठ")} {passage.page} · {passage.language} ·{" "}
-        {passage.editionId}
-      </Body>
-      <Body>{passage.text}</Body>
-      <Action
-        quiet
-        disabled={toggle.isPending || !bookmarks.data}
-        label={
-          saved
-            ? t("Remove bookmark", "बुकमार्क हटाएँ")
-            : t("Save passage", "अंश सहेजें")
-        }
-        onPress={() => toggle.mutate()}
-      />
+    <View
+      style={{
+        padding: 14,
+        gap: 8,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.line,
+        backgroundColor: colors.surface,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 10,
+        }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{
+              fontSize: 15,
+              fontWeight: "600",
+              color: colors.text,
+            }}
+          >
+            {passage.title}
+          </Text>
+          <Text style={{ fontSize: 12.5, color: colors.muted }}>
+            {t("PDF page", "PDF पृष्ठ")} {passage.page} · {passage.language} ·{" "}
+            {passage.editionId}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            saved
+              ? t("Remove bookmark", "बुकमार्क हटाएँ")
+              : t("Save passage", "अंश सहेजें")
+          }
+          disabled={toggle.isPending || !bookmarks.data}
+          onPress={() => toggle.mutate()}
+          hitSlop={8}
+          style={({ pressed }) => ({
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: pressed ? colors.background : "transparent",
+            opacity: toggle.isPending || !bookmarks.data ? 0.45 : 1,
+          })}
+        >
+          <Ionicons
+            name={saved ? "bookmark" : "bookmark-outline"}
+            size={18}
+            color={saved ? colors.accent : colors.muted}
+          />
+        </Pressable>
+      </View>
+
+      <Body size={14.5}>{passage.text}</Body>
       <ErrorText error={toggle.error || bookmarks.error} />
-    </Card>
+    </View>
   );
 }

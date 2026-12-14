@@ -2,30 +2,35 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SessionProvider, useSession } from "../src/session";
 import { ThemeProvider, useTheme, Page, Loading } from "../src/ui";
+
 function Navigation() {
-  const { profile, loading } = useSession(),
-    { colors, dark } = useTheme();
-  if (loading)
+  const { profile, loading } = useSession();
+  const { colors, dark } = useTheme();
+
+  if (loading) {
     return (
-      <Page title="ATHARV-MITRA">
+      <Page title="" centered>
         <Loading />
       </Page>
     );
+  }
+
   return (
     <>
       <StatusBar style={dark ? "light" : "dark"} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.card },
+          headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitleStyle: { fontSize: 16 },
+          headerShadowVisible: false,
+          headerTitleStyle: { fontSize: 16, fontWeight: "600" },
           title: "ATHARV-MITRA",
           headerBackButtonDisplayMode: "minimal",
           contentStyle: { backgroundColor: colors.background },
         }}
       >
         <Stack.Protected guard={!profile}>
-          <Stack.Screen name="index" />
+          <Stack.Screen name="index" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!!profile}>
           <Stack.Screen name="reader" options={{ headerShown: false }} />
@@ -34,6 +39,7 @@ function Navigation() {
     </>
   );
 }
+
 export default function Layout() {
   return (
     <SessionProvider>
