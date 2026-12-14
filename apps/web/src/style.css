@@ -149,6 +149,16 @@ footer {
 main {
   padding: 32px 0 56px;
 }
+.workspace-main {
+  width: 100%;
+  min-height: 100dvh;
+  padding: 0;
+}
+.rd-loading {
+  margin: 0;
+  padding: 32px;
+  text-align: center;
+}
 .hero {
   isolation: isolate;
   overflow: hidden;

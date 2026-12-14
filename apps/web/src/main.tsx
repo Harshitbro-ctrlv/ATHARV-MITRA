@@ -31,7 +31,8 @@ function Library() {
   const showShared =
     sharedToken && (route.startsWith("#shared/") || Boolean(session.profile));
   const workspace = reader || (!route && Boolean(session.profile));
-  const authenticated = workspace && !showShared && Boolean(session.profile);
+  const workspaceShell =
+    workspace && !showShared && (session.restoring || Boolean(session.profile));
   const [status, setStatus] = useState("Checking connection…");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -71,13 +72,13 @@ function Library() {
       >
         Skip to main content
       </a>
-      {!authenticated && (
+      {!workspaceShell && (
         <header>
           <div className="topbar">
             <a href="#workspace" className="brand">
               <img
                 className="seal banyan-mark"
-                src="/art/banyan-logo.jpg"
+                src="/art/banyan-mark.jpg"
                 alt=""
                 width={64}
                 height={64}
@@ -101,7 +102,7 @@ function Library() {
         id="workspace"
         tabIndex={-1}
         className={
-          authenticated
+          workspaceShell
             ? "workspace-main"
             : !workspace && !showShared
               ? "public-landing"
@@ -115,7 +116,13 @@ function Library() {
             run={session.profile ? session.withSession : undefined}
           />
         ) : workspace ? (
-          <Suspense fallback={<p role="status">Opening workspace…</p>}>
+          <Suspense
+            fallback={
+              <p className="rd-loading" role="status">
+                Opening your workspace…
+              </p>
+            }
+          >
             <Account
               route={route}
               session={session}
@@ -189,7 +196,7 @@ function Library() {
         )}
       </main>
       <Recovery />
-      {!authenticated && (
+      {!workspaceShell && (
         <footer>
           <span>Atharv Mitra · Traditional knowledge for educational use</span>
           <span role="status">{status}</span>

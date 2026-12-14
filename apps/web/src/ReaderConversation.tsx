@@ -215,19 +215,21 @@ export default function ReaderConversation({
   useLayoutEffect(() => {
     draftSnapshot.current = { id: conversation?.id, draft };
   }, [conversation?.id, draft]);
-  const [detailBusy, setDetailBusy] = useState(false);
-  const [detailError, setDetailError] = useState("");
+  const [detailFailure, setDetailFailure] = useState<{
+    id: string;
+    message: string;
+  }>();
   const [detailAttempt, setDetailAttempt] = useState(0);
+  const openingChat = Boolean(selectedId && selectedId !== conversation?.id);
+  const detailError =
+    openingChat && detailFailure?.id === selectedId
+      ? detailFailure?.message
+      : undefined;
+  const visibleTurns = openingChat ? [] : turns;
   useEffect(() => {
-    if (!selectedId || selectedId === conversation?.id) {
-      setDetailBusy(false);
-      setDetailError("");
-      return;
-    }
-    if (busy) return;
+    if (!selectedId || !openingChat || busy) return;
     let active = true;
-    setDetailBusy(true);
-    setDetailError("");
+    setDetailFailure(undefined);
     run((token) =>
       accountRequest(
         apiBase,
@@ -254,17 +256,15 @@ export default function ReaderConversation({
       })
       .catch((error) => {
         if (active)
-          setDetailError(
-            readerError(error, "Couldn’t load this conversation."),
-          );
-      })
-      .finally(() => {
-        if (active) setDetailBusy(false);
+          setDetailFailure({
+            id: selectedId,
+            message: readerError(error, "Couldn’t load this conversation."),
+          });
       });
     return () => {
       active = false;
     };
-  }, [selectedId, conversation?.id, run, detailAttempt, busy]);
+  }, [selectedId, openingChat, run, detailAttempt, busy]);
   useEffect(() => {
     if (deleteRequest) {
       setDeleting(deleteRequest);
@@ -313,14 +313,7 @@ export default function ReaderConversation({
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
-    if (
-      !text ||
-      busy ||
-      detailBusy ||
-      detailError ||
-      (selectedId && selectedId !== conversation?.id)
-    )
-      return;
+    if (!text || busy || openingChat) return;
     setBusy(true);
     setError("");
     setReceipt("");
@@ -742,7 +735,10 @@ export default function ReaderConversation({
               </div>
             )}
             <div
-              className={"rd-thread" + (turns.length ? "" : " rd-thread-empty")}
+              className={
+                "rd-thread" +
+                (!openingChat && !turns.length ? " rd-thread-empty" : "")
+              }
               ref={thread}
               onScroll={(event) => {
                 const scroller = event.currentTarget;
@@ -755,7 +751,9 @@ export default function ReaderConversation({
               }}
             >
               <div className="rd-thread-inner">
-                {detailBusy && <p role="status">Loading conversation…</p>}
+                {openingChat && !detailError && (
+                  <p role="status">Loading conversation…</p>
+                )}
                 {detailError && (
                   <p role="alert">
                     {detailError}{" "}
@@ -767,25 +765,27 @@ export default function ReaderConversation({
                     </button>
                   </p>
                 )}
-                {!conversation && (
+                {!openingChat && !conversation && (
                   <img
                     className="rd-chat-mark banyan-mark"
-                    src="/art/banyan-logo.jpg"
+                    src="/art/banyan-mark.jpg"
                     alt=""
                     width={64}
                     height={64}
                   />
                 )}
-                <div className="rd-title-row">
-                  <h2>
-                    {conversation
-                      ? conversation.title
-                      : hi
-                        ? "रोज़मर्रा की सेहत के लिए आयुर्वेद"
-                        : "Ayurveda for everyday wellbeing"}
-                  </h2>
-                </div>
-                {!turns.length && (
+                {!openingChat && (
+                  <div className="rd-title-row">
+                    <h2>
+                      {conversation
+                        ? conversation.title
+                        : hi
+                          ? "रोज़मर्रा की सेहत के लिए आयुर्वेद"
+                          : "Ayurveda for everyday wellbeing"}
+                    </h2>
+                  </div>
+                )}
+                {!openingChat && !turns.length && (
                   <>
                     <p className="rd-intro">
                       {hi
@@ -809,7 +809,7 @@ export default function ReaderConversation({
                     </div>
                   </>
                 )}
-                {turns.map((turn) => (
+                {visibleTurns.map((turn) => (
                   <article
                     className="rd-turn"
                     id={"reader-turn-" + turn.id}
@@ -1058,7 +1058,7 @@ export default function ReaderConversation({
                   placeholder={
                     language === "hi" ? "अपना प्रश्न लिखें…" : "Ask Atharv Mitra…"
                   }
-                  readOnly={busy || detailBusy || Boolean(detailError)}
+                  readOnly={busy || openingChat}
                   required
                 />
                 <div className="rd-composer-foot">
@@ -1092,12 +1092,7 @@ export default function ReaderConversation({
                     aria-label={
                       busy ? (hi ? "भेज रहे हैं…" : "Sending…") : hi ? "भेजें" : "Send"
                     }
-                    disabled={
-                      busy ||
-                      detailBusy ||
-                      Boolean(detailError) ||
-                      !draft.trim()
-                    }
+                    disabled={busy || openingChat || !draft.trim()}
                   >
                     <ArrowUp size={20} aria-hidden="true" />
                   </button>

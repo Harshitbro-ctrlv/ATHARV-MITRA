@@ -290,8 +290,38 @@ def exercise(browser):
     expect(button("Remove bookmark")).to_be_visible()
     button("Yes").click()
     expect(page.get_by_text("Feedback saved.")).to_be_visible()
+    page.evaluate("sessionStorage.setItem('pause-workspace-fixture', '1')")
+    page.add_init_script(f"""(() => {{
+        if (!sessionStorage.getItem('pause-workspace-fixture')) return;
+        sessionStorage.removeItem('pause-workspace-fixture');
+        window.resumeWorkspaceFixture = {{}};
+        const gates = new Map([
+            ['/api/v1/auth/refresh', new Promise(resolve => {{
+                window.resumeWorkspaceFixture.session = resolve;
+            }})],
+            ['/api/v1/conversations/{CONVERSATION_ID}', new Promise(resolve => {{
+                window.resumeWorkspaceFixture.detail = resolve;
+            }})],
+        ]);
+        const fetch = window.fetch.bind(window);
+        window.fetch = async (url, options) => {{
+            await gates.get(new URL(url, location.href).pathname);
+            return fetch(url, options);
+        }};
+    }})()""")
     page.reload()
+    expect(page.get_by_role("status").filter(has_text="Opening your workspace")).to_be_visible()
+    expect(page.locator("#workspace")).to_have_class("workspace-main")
+    expect(page.locator(".topbar, footer")).to_have_count(0)
+    expect(page.locator("#workspace")).to_have_js_property("offsetHeight", page.viewport_size["height"])
+    page.evaluate("window.resumeWorkspaceFixture.session()")
+    expect(page.get_by_role("status").filter(has_text="Loading conversation")).to_be_visible()
+    expect(page.get_by_role("heading", name="Ayurveda for everyday wellbeing")).to_have_count(0)
+    expect(page.locator("#reader-question")).to_have_attribute("readonly", "")
+    composer_before = page.locator(".rd-composer-dock").bounding_box()
+    page.evaluate("window.resumeWorkspaceFixture.detail()")
     expect(page.locator(".rd-answer strong")).to_have_text("The fixture cites the edition below.", timeout=20000)
+    assert page.locator(".rd-composer-dock").bounding_box() == composer_before
     expect(page.locator(".rd-answer img, .rd-answer a")).to_have_count(0)
 
     context.grant_permissions(["clipboard-read", "clipboard-write"])

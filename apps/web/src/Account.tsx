@@ -114,7 +114,10 @@ function Dashboard({
     return true;
   });
   const current = views.includes(view) ? view : "chat";
-  const activeChat = current === "chat" ? chat : undefined;
+  const activeChat =
+    current === "chat" && (!selectedId || chat?.id === selectedId)
+      ? chat
+      : undefined;
   async function logout() {
     setLoggingOut(true);
     setError("");
@@ -218,7 +221,7 @@ function Dashboard({
           <span className="rd-brand-icon">
             <img
               className="seal banyan-mark"
-              src="/art/banyan-logo.jpg"
+              src="/art/banyan-mark.jpg"
               alt=""
               width={64}
               height={64}
@@ -228,7 +231,7 @@ function Dashboard({
           <span className="rd-nav-label">Atharv Mitra</span>
         </button>
         <div className="rd-sidebar-content" id="reader-sidebar-content">
-          {(current !== "chat" || activeChat) && (
+          {(current !== "chat" || selectedId || activeChat) && (
             <button className="rd-primary" onClick={startChat}>
               <Plus size={18} aria-hidden="true" />{" "}
               <span className="rd-nav-label">New chat</span>
@@ -259,7 +262,7 @@ function Dashboard({
           </div>
           <div className="rd-drawer-body">{navigation}</div>
           <div className="rd-drawer-footer">
-            {(current !== "chat" || activeChat) && (
+            {(current !== "chat" || selectedId || activeChat) && (
               <button className="rd-primary" onClick={startChat}>
                 <Plus size={19} aria-hidden="true" /> New chat
               </button>
