@@ -93,11 +93,12 @@ export function Passage({
   const dialog = useRef<HTMLDialogElement>(null);
   const [copyStatus, setCopyStatus] = useState("");
   const saved = bookmarks.passages.some((item) => item.id === passage.id);
+  const location = passage.section ?? `PDF page ${passage.page}`;
   return (
     <article className="rd-passage">
       <div className="rd-passage-heading">
         <strong>{passage.title}</strong>
-        <span>PDF page {passage.page}</span>
+        <span>{location}</span>
       </div>
       <p lang={passage.language}>{passage.text}</p>
       <button
@@ -110,15 +111,17 @@ export function Passage({
       >
         View passage
       </button>
-      <button
-        className="rd-text-button"
-        type="button"
-        aria-pressed={saved}
-        disabled={!bookmarks.loaded || bookmarks.pending.includes(passage.id)}
-        onClick={() => void bookmarks.toggle(passage)}
-      >
-        {saved ? "Remove bookmark" : "Bookmark passage"}
-      </button>
+      {!passage.section && (
+        <button
+          className="rd-text-button"
+          type="button"
+          aria-pressed={saved}
+          disabled={!bookmarks.loaded || bookmarks.pending.includes(passage.id)}
+          onClick={() => void bookmarks.toggle(passage)}
+        >
+          {saved ? "Remove bookmark" : "Bookmark passage"}
+        </button>
+      )}
       <dialog
         ref={dialog}
         className="rd-source-dialog"
@@ -135,7 +138,7 @@ export function Passage({
           </button>
         </div>
         <p className="rd-intro">
-          PDF page {passage.page} · {passage.language}
+          {location} · {passage.language}
         </p>
         <blockquote lang={passage.language}>{passage.text}</blockquote>
         <button

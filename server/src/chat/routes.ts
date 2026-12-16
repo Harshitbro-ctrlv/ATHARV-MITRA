@@ -82,7 +82,7 @@ export function chatRoutes(db: Database) {
     const result = await answerQuestion(
       text,
       language,
-      (query) => searchEvidence(database, query),
+      (query) => searchEvidence(database, query, language),
       selector,
       previous,
     );
@@ -270,7 +270,7 @@ export function chatRoutes(db: Database) {
       const result = await answerQuestion(
         text,
         original.language,
-        (query) => searchEvidence(database, query),
+        (query) => searchEvidence(database, query, original.language),
         selector,
         item.turns[index - 1]?.text,
       );

@@ -93,13 +93,17 @@ export async function answerQuestion(
   }
   const intro = language === "hi" ? "स्रोत का मूल अंश" : "From the source";
   const cite =
-    language === "hi" ? `पृष्ठ ${source.page}` : `PDF p. ${source.page}`;
+    source.section ??
+    (language === "hi" ? `पृष्ठ ${source.page}` : `PDF p. ${source.page}`);
   let answer = `${intro}\n“${quote}”\n${source.title}, ${cite}`;
   if (explanation) {
     const label = language === "hi" ? "व्याख्या" : "Explanation";
     answer = `${label}\n${explanation}\n\n${answer}`;
   }
-  if (risk === "wellness" || classifyRequest(source.text) === "wellness")
+  if (
+    !source.section &&
+    (risk === "wellness" || classifyRequest(source.text) === "wellness")
+  )
     answer +=
       language === "hi"
         ? "\n\nयह ऐतिहासिक सामग्री है। स्वास्थ्य संबंधी सलाह के लिए योग्य स्वास्थ्य पेशेवर से संपर्क करें।"

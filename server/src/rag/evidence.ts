@@ -1,8 +1,9 @@
 import type { Db } from "mongodb";
-import { libraryPassageSchema } from "@atharv/contracts";
+import { libraryPassageSchema, type LibraryPassage } from "@atharv/contracts";
 import { approvedSource as eligible, searchLibrary } from "../library/store";
 import { publicationHash } from "../library/governance";
-import { safeEvidence } from "../chat/safety";
+import { safeEvidence, type Language } from "../chat/safety";
+import { searchStarterNotes } from "../library/starter-notes";
 import { indexPassages, retrieve, type Passage } from "./passages";
 import {
   HttpEmbeddings,
@@ -156,9 +157,12 @@ const equivalentTerms = [
 export async function searchEvidence(
   db: Db,
   query: string,
-): Promise<Passage[]> {
+  starterLanguage?: Language,
+): Promise<LibraryPassage[]> {
   const q = query.normalize("NFC").replace(/\s+/gu, " ").trim();
   if (!q) return [];
+  const fallback = () =>
+    starterLanguage ? searchStarterNotes(q, starterLanguage) : [];
   const terms = new Set(lexicalTerms(q));
   for (const group of equivalentTerms)
     if (
@@ -175,7 +179,7 @@ export async function searchEvidence(
         lexicalTerms(p.text).some((term) => terms.has(term)),
       )
     : [];
-  if (process.env.AI_PROVIDER === "gemini") {
+  if (process.env.AI_PROVIDER === "gemini" && lexical.length) {
     const editions = [...new Set(lexical.map((p) => p.editionId))];
     const records = await db
       .collection<IndexedEdition>("sourceDocuments")
@@ -187,7 +191,8 @@ export async function searchEvidence(
         allowed.add(record._id);
     lexical = lexical.filter((p) => allowed.has(p.editionId));
   }
-  if (!semanticConfigured()) return lexical.slice(0, 5);
+  if (!semanticConfigured())
+    return lexical.length ? lexical.slice(0, 5) : fallback();
   const config = semanticConfig();
   const filter = published(config.profile);
   let sources = await db
@@ -212,7 +217,7 @@ export async function searchEvidence(
     new QdrantIndex(config, sources),
     config.threshold,
   );
-  if (!hits.length) return lexical.slice(0, 5);
+  if (!hits.length) return lexical.length ? lexical.slice(0, 5) : fallback();
 
   // Recheck withdrawal, revision and canonical text after both remote calls have finished.
   const canonical = await db
@@ -258,10 +263,12 @@ export async function searchEvidence(
       const score = (merged.get(passage.id)?.score ?? 0) + 1 / (61 + rank);
       merged.set(passage.id, { passage, score });
     });
-  return [...merged.values()]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5)
-    .map(({ passage }) => passage);
+  return merged.size
+    ? [...merged.values()]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5)
+        .map(({ passage }) => passage)
+    : fallback();
 }
 
 export async function evidenceHealth(db: Db) {

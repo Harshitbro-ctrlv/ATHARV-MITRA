@@ -77,40 +77,45 @@ export function Passage({ passage }: { passage: LibraryPassage }) {
             {passage.title}
           </Text>
           <Text style={{ fontSize: 12.5, color: colors.muted }}>
-            {t("PDF page", "PDF पृष्ठ")} {passage.page} · {passage.language} ·{" "}
-            {passage.editionId}
+            {passage.section ??
+              `${t("PDF page", "PDF पृष्ठ")} ${passage.page} · ${passage.editionId}`}{" "}
+            · {passage.language}
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            saved
-              ? t("Remove bookmark", "बुकमार्क हटाएँ")
-              : t("Save passage", "अंश सहेजें")
-          }
-          disabled={toggle.isPending || !bookmarks.data}
-          onPress={() => toggle.mutate()}
-          hitSlop={8}
-          style={({ pressed }) => ({
-            width: 34,
-            height: 34,
-            borderRadius: 17,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: pressed ? colors.background : "transparent",
-            opacity: toggle.isPending || !bookmarks.data ? 0.45 : 1,
-          })}
-        >
-          <Ionicons
-            name={saved ? "bookmark" : "bookmark-outline"}
-            size={18}
-            color={saved ? colors.accent : colors.muted}
-          />
-        </Pressable>
+        {!passage.section && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              saved
+                ? t("Remove bookmark", "बुकमार्क हटाएँ")
+                : t("Save passage", "अंश सहेजें")
+            }
+            disabled={toggle.isPending || !bookmarks.data}
+            onPress={() => toggle.mutate()}
+            hitSlop={8}
+            style={({ pressed }) => ({
+              width: 34,
+              height: 34,
+              borderRadius: 17,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: pressed ? colors.background : "transparent",
+              opacity: toggle.isPending || !bookmarks.data ? 0.45 : 1,
+            })}
+          >
+            <Ionicons
+              name={saved ? "bookmark" : "bookmark-outline"}
+              size={18}
+              color={saved ? colors.accent : colors.muted}
+            />
+          </Pressable>
+        )}
       </View>
 
       <Body size={14.5}>{passage.text}</Body>
-      <ErrorText error={toggle.error || bookmarks.error} />
+      {!passage.section && (
+        <ErrorText error={toggle.error || bookmarks.error} />
+      )}
     </View>
   );
 }

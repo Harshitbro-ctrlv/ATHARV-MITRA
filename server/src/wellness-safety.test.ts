@@ -9,6 +9,8 @@ import { randomUUID } from "node:crypto";
 import { writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Db } from "mongodb";
+import { searchEvidence } from "./rag/evidence";
 
 test("publication approval binds an edition to its metadata and checksum", async (t) => {
   const file = join(tmpdir(), `atharv-manifest-${randomUUID()}.json`);
@@ -45,6 +47,82 @@ test("publication approval binds an edition to its metadata and checksum", async
     JSON.stringify({ sources: [{ ...source, status: "pending-review" }] }),
   );
   assert.equal(await publicationHash("fixture", edition, file), undefined);
+  const previous = process.env.CORPUS_MANIFEST_JSON;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CORPUS_MANIFEST_JSON;
+    else process.env.CORPUS_MANIFEST_JSON = previous;
+  });
+  process.env.CORPUS_MANIFEST_JSON = JSON.stringify({ sources: [source] });
+  assert.equal(await publicationHash("fixture", edition, ""), sha256);
+  assert.equal(await publicationHash("fixture", edition, file), undefined);
+});
+
+test("starter chat cites a named section when the approved corpus has no match", async (t) => {
+  const db = {
+    collection: () => ({ findOne: async () => null }),
+  } as unknown as Db;
+  const retrieve = (query: string) => searchEvidence(db, query, "en");
+  const answer = await answerQuestion("What is Dinacharya?", "en", retrieve);
+  assert.equal(answer.kind, "extractive");
+  assert.equal(answer.sources[0]?.title, "Atharv Mitra Starter Notes");
+  assert.match(answer.answer, /Daily routine/);
+  assert.doesNotMatch(answer.answer, /PDF p\./);
+  assert.deepEqual(await searchEvidence(db, "What is Dinacharya?"), []);
+  assert.equal(
+    (await answerQuestion("What is astronomy?", "en", retrieve)).kind,
+    "insufficient",
+  );
+  assert.equal(
+    (await answerQuestion("Can Dinacharya cure my headache?", "en", retrieve))
+      .kind,
+    "medical",
+  );
+  const hindi = await answerQuestion("ऋतुचर्या क्या है?", "hi", (query) =>
+    searchEvidence(db, query, "hi"),
+  );
+  assert.equal(hindi.sources[0]?.section, "ऋतुचर्या");
+
+  const provider = t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string | URL | Request, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body));
+      const { passages } = JSON.parse(request.contents[0].parts[0].text);
+      assert.equal(passages[0].id, answer.sources[0].id);
+      return Response.json({
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    kind: "quote",
+                    id: passages[0].id,
+                    quote: passages[0].text,
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      });
+    },
+  );
+  const selector = configuredSelector({
+    AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "fixture-key",
+    GEMINI_CHAT_MODEL: "gemini-fixture",
+  });
+  const assisted = await answerQuestion(
+    "What is Dinacharya?",
+    "en",
+    retrieve,
+    selector,
+  );
+  assert.equal(assisted.kind, "assisted");
+  assert.deepEqual(assisted.sources, answer.sources);
+  assert.equal(provider.mock.callCount(), 1);
 });
 
 test("Gemini selection stays on the configured host and validates JSON", async (t) => {

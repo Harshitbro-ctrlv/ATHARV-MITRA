@@ -37,10 +37,11 @@ export async function publicationHash(
   edition?: { title: string; language: string },
   path = process.env.CORPUS_MANIFEST_PATH,
 ) {
-  if (!path) return;
-  const manifest = manifestSchema.parse(
-    JSON.parse(await readFile(path, "utf8")),
-  );
+  const contents = path
+    ? await readFile(path, "utf8")
+    : process.env.CORPUS_MANIFEST_JSON;
+  if (!contents?.trim()) return;
+  const manifest = manifestSchema.parse(JSON.parse(contents));
   const entries = manifest.sources.filter((source) => source.id === id);
   if (entries.length !== 1) return;
   const [source] = entries;

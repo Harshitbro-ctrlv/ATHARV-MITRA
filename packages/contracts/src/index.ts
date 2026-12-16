@@ -144,6 +144,7 @@ export const libraryPassageSchema = z.object({
   language: z.string(),
   text: z.string(),
   page: z.number().int().positive(),
+  section: z.string().optional(),
 });
 export type LibraryPassage = z.infer<typeof libraryPassageSchema>;
 export function searchPassages(base: string, q: string, token: string) {
