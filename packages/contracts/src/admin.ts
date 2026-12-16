@@ -48,10 +48,12 @@ export const adminDocumentSchema = z.object({
   status: z.string(),
   pages: count.optional(),
   reviewCount: count,
+  processedPages: count.optional(),
   indexedAt: z.string().nullable(),
 });
 export const reviewPageSchema = z.object({
   page: z.number().int().positive(),
+  ocrConfidence: z.number().min(0).max(100).nullable().optional(),
   chunks: z.array(z.string()),
   more: z.boolean(),
 });

@@ -1,0 +1,378 @@
+{
+  "sources": [
+    {
+      "path": "ayurveda/ashtanga-hridaya/astangahrdaya-full.xml",
+      "bytes": 6236891,
+      "sha256": "24c0abb136a1c51cba12757fc394ad40918d2f1c94bf1a191f2e8c6b9789f70d",
+      "group": "ayurveda/ashtanga-hridaya",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-24c0abb136a1c51c"
+    },
+    {
+      "path": "ayurveda/ashtanga-hridaya/astangahrdayasamhita.txt",
+      "bytes": 2995470,
+      "sha256": "21e5bff852108170f8cb6111edf2ebd2dfa3ddba2f85d97fcf88a5ae0cbda939",
+      "group": "ayurveda/ashtanga-hridaya",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-21e5bff852108170"
+    },
+    {
+      "path": "ayurveda/ashtanga-hridaya/astangahrdayasamhita.xml",
+      "bytes": 2995470,
+      "sha256": "21e5bff852108170f8cb6111edf2ebd2dfa3ddba2f85d97fcf88a5ae0cbda939",
+      "group": "ayurveda/ashtanga-hridaya",
+      "duplicateOf": "ayurveda/ashtanga-hridaya/astangahrdayasamhita.txt",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-21e5bff852108170"
+    },
+    {
+      "path": "atharvaveda/Atharva Veda Index _.html",
+      "bytes": 25012,
+      "sha256": "eebcb3621b2b3e1b2134746266bd1f279d57eb6c92911a0f9632974399ab0e04",
+      "group": "atharvaveda",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-eebcb3621b2b3e1b"
+    },
+    {
+      "path": "atharvaveda/Atharva-Veda _.html",
+      "bytes": 352684,
+      "sha256": "bdbd1778d5f137c78da62637ecd1efeb02e2b05bc99a9e4c5bf3e70ee9915400",
+      "group": "atharvaveda",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-bdbd1778d5f137c7"
+    },
+    {
+      "path": "atharvaveda/av (1).txt",
+      "bytes": 1059297,
+      "sha256": "3e5da0edc8b16c4963cd29aa59d8b19b2642654965dfc3569a1eae304830e41b",
+      "group": "atharvaveda",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-3e5da0edc8b16c49"
+    },
+    {
+      "path": "atharvaveda/av.txt",
+      "bytes": 1059297,
+      "sha256": "3e5da0edc8b16c4963cd29aa59d8b19b2642654965dfc3569a1eae304830e41b",
+      "group": "atharvaveda",
+      "duplicateOf": "atharvaveda/av (1).txt",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-3e5da0edc8b16c49"
+    },
+    {
+      "path": "ayurveda/sushruta/b24879708.pdf",
+      "bytes": 78252662,
+      "sha256": "3c258f5a091ca036c4c68bb6b3077b90167f6e57003a665982673895a7fbbaa3",
+      "group": "ayurveda/sushruta",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-3c258f5a091ca036",
+      "pageCount": 451,
+      "title": "An English translation of the Sushruta Samhita",
+      "translator": "Kaviraj Kunja Lal Bhishagratna",
+      "language": "en",
+      "metadataEvidence": "PDF front matter"
+    },
+    {
+      "path": "unidentified/b28140102.pdf",
+      "bytes": 4743396,
+      "sha256": "5c59f09ee0a7b0c741c8b918b56a0f5c16b0bff775b1702ba948f85f09863c0c",
+      "group": "unidentified",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-5c59f09ee0a7b0c7",
+      "pageCount": 148
+    },
+    {
+      "path": "unidentified/BIUSante_47357.pdf",
+      "bytes": 82400321,
+      "sha256": "d5b388b3ae08a7f8ac568dad872eff9fbe08229d1a7fbedd4d3a4372e424f873",
+      "group": "unidentified",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-d5b388b3ae08a7f8",
+      "pageCount": 1988
+    },
+    {
+      "path": "ayurveda/charaka/charaka-samhita-images.zip",
+      "bytes": 12408718,
+      "sha256": "de2d565da1156831dd9fa13b786bdd5163407457071afc6e892d17eb68d61d9a",
+      "group": "ayurveda/charaka",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-de2d565da1156831"
+    },
+    {
+      "path": "ayurveda/charaka/charaka-samhita-ocr.epub",
+      "bytes": 2238968,
+      "sha256": "e81543a886fc92720d749c633b133ffe5c044937a3aef1b4420210891e526674",
+      "group": "ayurveda/charaka",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-e81543a886fc9272"
+    },
+    {
+      "path": "wellness-reference/Concept of Healthy living in Ayurveda.pdf",
+      "bytes": 4647973,
+      "sha256": "6cf22535702c8dad9dee05badb9886378e5d1be7e4be4ae9b343c034ace5b8f1",
+      "group": "wellness-reference",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-6cf22535702c8dad",
+      "pageCount": 7
+    },
+    {
+      "path": "yoga/CYP_Book_Hindi_2026.pdf",
+      "bytes": 11789709,
+      "sha256": "d0521a66caa09f80bf9a12d185be244fe1abb10a32210b83fdb82d0a4ff0a05f",
+      "group": "yoga",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-d0521a66caa09f80",
+      "pageCount": 86
+    },
+    {
+      "path": "ayurveda/sushruta/englishtranslati02susr.pdf",
+      "bytes": 39257476,
+      "sha256": "e5b8012943a6ab38c963e33bd2a6fec4a43203531285efc8093d8a0dc4401d2a",
+      "group": "ayurveda/sushruta",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-e5b8012943a6ab38",
+      "pageCount": 822,
+      "title": "An English translation of the Sushruta Samhita",
+      "translator": "Kaviraj Kunja Lal Bhishagratna",
+      "language": "en",
+      "metadataEvidence": "PDF front matter"
+    },
+    {
+      "path": "yoga/hatha-yoga-pradipika-1915.pdf",
+      "bytes": 61484125,
+      "sha256": "ff1788a8e2aa7497da57e98e37390b8fef5e16e26d12457bd519ba48600ad265",
+      "group": "yoga",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-ff1788a8e2aa7497",
+      "pageCount": 81
+    },
+    {
+      "path": "yoga/Hatha_Yoga_Pradipika_1.pdf",
+      "bytes": 419553,
+      "sha256": "f0d3281c561c350f948e0e58872068944eeeb3d33bb114fd95060f765253b33d",
+      "group": "yoga",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-f0d3281c561c350f",
+      "pageCount": 19,
+      "title": "Hatha Yoga Pradipika",
+      "translator": "Pancham Sinh",
+      "metadataEvidence": "PDF front matter; web transcription provenance still under review"
+    },
+    {
+      "path": "atharvaveda/hymnsatharvaved00unkngoog.pdf",
+      "bytes": 18642248,
+      "sha256": "eb92a45dcf65f49045a9402bf26beecacc6db4f94663b8ec84be248c637e3ef3",
+      "group": "atharvaveda",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-eb92a45dcf65f490",
+      "pageCount": 549
+    },
+    {
+      "path": "atharvaveda/hymnsofatharvave00bloouoft.pdf",
+      "bytes": 44830482,
+      "sha256": "5ccecda7f16ac0c20ed04f39113c74cada94cc7c1062ad53f79895eac70eeed8",
+      "group": "atharvaveda",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-5ccecda7f16ac0c2",
+      "pageCount": 808
+    },
+    {
+      "path": "yoga/Patanjali's Yoga Sutraswith the commentary of Vyasa and the gloss of Vachaspati Misra Rama Prasad translation.pdf",
+      "bytes": 126434632,
+      "sha256": "af87dd458d9e1ec5d36eae9c2a485a64ee58be1ebf5c197936af207acd19e5ab",
+      "group": "yoga",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-af87dd458d9e1ec5",
+      "pageCount": 337
+    },
+    {
+      "path": "yoga/sa_svAtmArAma-haThayogapradIpikA.xml",
+      "bytes": 75562,
+      "sha256": "5f5b9701d980c2c105918c1c4249b466421cd5e923176faad5e38aa02323324d",
+      "group": "yoga",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-5f5b9701d980c2c1"
+    },
+    {
+      "path": "ayurveda/sushruta/Sushruta_Samhita_Vol_1.djvu",
+      "bytes": 29433498,
+      "sha256": "cb718632925560f6175b5a2a89aa2bd47018b90caff35add7a57742d2f16e9b1",
+      "group": "ayurveda/sushruta",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-cb718632925560f6"
+    },
+    {
+      "path": "wellness-reference/Viruddha Ahara and Vihara in Ayurveda.pdf",
+      "bytes": 1358376,
+      "sha256": "5c5d0b77836864043dcba776851cf71abeddbc51a4f12dd21cd69c4228b8cc78",
+      "group": "wellness-reference",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-5c5d0b7783686404",
+      "pageCount": 2
+    },
+    {
+      "path": "yoga/yogasutra-ramaprasada.txt",
+      "bytes": 946130,
+      "sha256": "17095d538d099828af358be9c464f6a7d7d472e49f1ff91ef6979cd35ee85f31",
+      "group": "yoga",
+      "status": "pending-review",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      },
+      "id": "local-17095d538d099828"
+    },
+    {
+      "id": "tulsi-ram-2013-vol-1",
+      "title": "Atharva-Veda, Volume I",
+      "translator": "Dr. Tulsi Ram",
+      "year": 2013,
+      "status": "bibliographic-only",
+      "permissions": {
+        "indexing": false,
+        "thirdParty": false,
+        "excerpts": false,
+        "redistribution": false
+      }
+    }
+  ]
+}

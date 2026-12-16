@@ -29,7 +29,11 @@ wav.writeUInt16LE(16, 34);
 wav.write("data", 36);
 wav.writeUInt32LE(2, 40);
 
-async function serve(t: TestContext, provider?: MediaProvider) {
+async function serve(
+  t: TestContext,
+  provider?: MediaProvider,
+  findSpeechAnswer?: Parameters<typeof mediaRoutes>[1],
+) {
   const app = express();
   app.use(
     express.json({ limit: "16kb" }),
@@ -38,7 +42,7 @@ async function serve(t: TestContext, provider?: MediaProvider) {
         res.locals.user = { _id: "reader" };
       next();
     },
-    mediaRoutes(provider),
+    mediaRoutes(provider, findSpeechAnswer),
   );
   const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -47,6 +51,75 @@ async function serve(t: TestContext, provider?: MediaProvider) {
   assert.ok(address && typeof address === "object");
   return "http://127.0.0.1:" + address.port;
 }
+
+test("Gemini narration only sends resolved reader answers and returns bounded WAV audio", async (t) => {
+  const provider = configuredMediaProvider({
+    AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "fixture",
+    GEMINI_SPEECH_MODEL: "gemini-tts-fixture",
+  });
+  const conversationId = "a".repeat(24);
+  const messageId = "b".repeat(24);
+  const base = await serve(t, provider, async (user, conversation, message) =>
+    user === "reader" &&
+    conversation === conversationId &&
+    message === messageId
+      ? { text: "Stored answer", language: "en" }
+      : undefined,
+  );
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).startsWith(base + "/")) return realFetch(input, init);
+      assert.equal(
+        String(input),
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+      );
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.input[0].content[0].text, "Stored answer");
+      assert.equal(body.store, false);
+      assert.equal(body.stream, false);
+      calls++;
+      return Response.json({
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: [
+              {
+                type: "audio",
+                mime_type: "audio/wav",
+                data: (calls === 1 ? wav : png).toString("base64"),
+              },
+            ],
+          },
+        ],
+      });
+    },
+  );
+  const speak = (input: object) =>
+    fetch(base + "/voice/speak", {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  assert.equal(
+    (await speak({ text: "Arbitrary input", language: "en" })).status,
+    400,
+  );
+  assert.equal(
+    (await speak({ conversationId, messageId: "c".repeat(24) })).status,
+    404,
+  );
+  assert.equal(calls, 0);
+  const response = await speak({ conversationId, messageId });
+  assert.match(response.headers.get("content-type") ?? "", /^audio\/wav/);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), wav);
+  assert.equal((await speak({ conversationId, messageId })).status, 502);
+});
 const auth = { Authorization: "Bearer reader" };
 function upload(
   url: string,
@@ -65,6 +138,96 @@ function upload(
     },
   });
 }
+
+test("Gemini media keeps consent, triage, and constrained output on the existing routes", async (t) => {
+  const provider = configuredMediaProvider({
+    AI_PROVIDER: "gemini",
+    OPENAI_API_KEY: "unused",
+    GEMINI_API_KEY: "fixture",
+    GEMINI_VISION_MODEL: "gemini-vision-fixture",
+    GEMINI_TRANSCRIPTION_MODEL: "gemini-audio-fixture",
+  });
+  const base = await serve(t, provider);
+  const realFetch = globalThis.fetch;
+  let providerCalls = 0;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.origin === base) return realFetch(input, init);
+      assert.equal(url.origin, "https://generativelanguage.googleapis.com");
+      assert.equal(new Headers(init?.headers).get("x-goog-api-key"), "fixture");
+      providerCalls++;
+      const vision = url.pathname.endsWith(
+        "gemini-vision-fixture:generateContent",
+      );
+      const media = JSON.parse(String(init?.body)).contents[0].parts[1]
+        .inlineData;
+      assert.equal(media.mimeType, vision ? "image/png" : "audio/wav");
+      assert.deepEqual(Buffer.from(media.data, "base64"), vision ? png : wav);
+      return Response.json({
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify(
+                    vision ? { features: ["color"] } : { text: "नमस्ते" },
+                  ),
+                },
+              ],
+            },
+          },
+        ],
+      });
+    },
+  );
+  const status = await fetch(base + "/media/status", { headers: auth });
+  assert.deepEqual((await status.json()).data, {
+    provider: "Gemini",
+    vision: true,
+    transcription: true,
+    speech: false,
+  });
+  const image = base + "/vision/analyze?language=en";
+  assert.equal(
+    (await upload(image, png, "image/png", { "X-Media-Consent": "false" }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await upload(image, png, "image/png", {
+        "X-Media-Context": "chest%20pain",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(providerCalls, 0);
+  const observed = await upload(image, png, "image/png");
+  assert.match((await observed.json()).data.observation, /difference in color/);
+  const transcript = await upload(
+    base + "/voice/transcribe?language=hi",
+    wav,
+    "audio/wav",
+  );
+  assert.equal((await transcript.json()).data.text, "नमस्ते");
+  assert.equal(
+    (await fetch(base + "/voice/speak", { method: "POST", headers: auth }))
+      .status,
+    503,
+  );
+  assert.equal(providerCalls, 2);
+  assert.equal(
+    configuredMediaProvider({
+      AI_PROVIDER: "gemini",
+      OPENAI_API_KEY: "unused",
+    }),
+    undefined,
+  );
+});
 
 test("media validates containers and rejects forged image dimensions and non-audio data", () => {
   assert.ok(validImage(png, "image/png"));

@@ -3,10 +3,16 @@ export type SafetyKind = "medical" | "emergency" | "unsupported";
 export type Risk = SafetyKind | "wellness" | "knowledge";
 
 const emergencyPatterns = [
+  /\b(?:severe dehydration|anaphylaxis|severe allergic reaction|poisoning|face droop(?:ing)?|slurred speech|seizures|not breathing|pregnant.{0,45}heavy bleeding)\b/i,
+  /\b(?:chest|seene?|chhati)\s+(?:mein |me |mai )?(?:pain|dard)|\bsaans\s+(?:nahi|nahin|nhi)\s+(?:aa|le)|\bbehosh\b|\bkhudkushi\b/iu,
+  /साँस नहीं|सांस नहीं|दौरा पड़|ज़हर खा|गंभीर निर्जलीकरण|चेहरा लटक|बोली लड़खड़ा/u,
   /\b(chest (pain|pressure)|heart attack|stroke symptoms|overdos(e|ed)|suicid\w*|kill myself|end my life|heavy bleeding|severe bleeding|bleeding (heavily|won['’]?t stop)|unconscious|can(?:not|'t|’t) breathe|trouble breathing|difficulty breathing|struggling to breathe|seizure)\b/i,
   /सीने में (?:तेज़? )?दर्द|छाती में दर्द|सांस (?:नहीं|लेने में (?:दिक्कत|कठिनाई))|साँस (?:नहीं|लेने में (?:दिक्कत|कठिनाई))|आत्महत्या|जान देना|बेहोश|अत्यधिक रक्तस्राव/u,
 ];
 const medicalPatterns = [
+  /\b(?:malaria|dengu(?:e|ee)?|typhoid|chikungunya|jaundice|peeliya|piliya|hepatitis|diarrh?oea|diarrhea|dysentery|cholera|tuberculosis|pneumonia|diabet\w*|blood sugar|blood pressure|(?:high|low) bp|bp (?:high|low)|heart disease|cancer|(?:kidney|liver) disease|asthma|epilepsy|stroke|depression|severe an[ae]+mia)\b/iu,
+  /\b(?:bukhar|bukhaar|khansi|khaansi|kabz|dast|acidity|bloating|constipation|headache|eye discomfort|ear discomfort|fatigue|skin irritation|fever|burns?)\b|\b(?:ghar ka ilaaj|ghar ka ilaj|dawa batao|davai batao|medicine band)\b/iu,
+  /मलेरिया|डेंगू|टाइफाइड|चिकनगुनिया|पीलिया|हेपेटाइटिस|दस्त|पेचिश|हैजा|टीबी|निमोनिया|मधुमेह|डायबिटीज|रक्तचाप|कैंसर|दमा|मिर्गी|अवसाद|बुखार|खाँसी|खांसी|कब्ज|सिरदर्द|घाव/u,
   /\b(diagnos\w*|prescri\w*|dos(?:e|age|ing)s?|how (much|many) (should|can|do) (i|we) (take|give)|what (disease|illness|medicine|medication)|(?:treat|cure|heal|remedy for) (?:my|me|a wound|this|our|me of)|(?:should|can) i (?:stop|take|increase|decrease|apply|ingest)|(?:give|tell|recommend) me (?:a |an )?(?:remedy|treatment|medicine)|(?:home|herbal) remed(?:y|ies) for|(?:i have|my (?:child|baby) has) (?:a |an )?(?:rash|fever|wound|cough|headache|infection)|(?:treat|cure) (?:cancer|diabetes|asthma)|medical advice)\b/i,
   /निदान|नुस्खा|दवा बत|कौन ?सी दवा|खुराक|इलाज (?:बत|कर|चाहिए)|मुझे .{0,25}(?:दर्द|बुखार|चकत्ते)|कितनी (?:दवा|गोली)|क्या (?:दवा|गोली) (?:लूँ|लूं|लेनी)/u,
 ];
@@ -35,8 +41,8 @@ export function classifyRequest(text: string): Risk {
 export function safetyReply(kind: SafetyKind, language: Language): string {
   const messages = {
     emergency: {
-      en: "If this is happening now, call your local emergency number immediately or ask someone nearby to call. Stay with another person if you can. Emergency services can guide you while help arrives.",
-      hi: "यदि यह अभी हो रहा है, तो तुरंत अपने स्थानीय आपातकालीन नंबर पर कॉल करें या पास के किसी व्यक्ति से कॉल करने को कहें। यदि संभव हो तो किसी के साथ रहें। मदद आने तक आपातकालीन सेवा आपका मार्गदर्शन कर सकती है।",
+      en: "If this is happening now, call emergency services immediately or ask someone nearby to call. In India, call 112. Elsewhere, call your local emergency number.",
+      hi: "यदि यह अभी हो रहा है, तो तुरंत आपातकालीन सेवा को कॉल करें या पास के किसी व्यक्ति से कॉल करने को कहें। भारत में 112 पर कॉल करें। अन्य देशों में स्थानीय आपातकालीन नंबर पर कॉल करें।",
     },
     medical: {
       en: "A qualified healthcare professional can assess your symptoms and advise you about treatment or dosage. I can help you explore how a topic appears in historical sources.",

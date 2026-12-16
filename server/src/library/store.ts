@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import type { Db } from "mongodb";
+import { safeEvidence } from "../chat/safety";
 import { extractPdf } from "../rag/pdf";
 import type { Edition, Passage } from "../rag/passages";
 
@@ -7,19 +9,24 @@ export const approvedSource = {
   rights: /\S/,
   contentHash: /\S/,
 };
+export class ImportInProgress extends Error {}
 
 interface Source extends Edition {
   _id: string;
   rights: string;
   status: "processing" | "ready" | "review" | "retired" | "failed";
   pages?: number;
+  processedPages?: number;
+  lease?: { token: string; expiresAt: Date };
   reviewPages?: number[];
+  ocrConfidence?: Record<string, number | null>;
 }
 export async function importSource(
   db: Db,
   file: string,
   source: Omit<Edition, "contentHash">,
   rights: string,
+  expectedHash?: string,
 ) {
   if (
     !rights.trim() ||
@@ -34,35 +41,77 @@ export async function importSource(
     { text: "text" },
     { default_language: "none", language_override: "stemmingLanguage" },
   );
-  let pages = 0;
-  const reviewPages: number[] = [];
+  const token = randomUUID();
+  const owner = {
+    _id: source.id,
+    status: "processing" as const,
+    "lease.token": token,
+  };
+  const expiresAt = () => new Date(Date.now() + 180_000);
   let claimed = false;
+  let existing: Source | null = null;
   try {
-    for await (const part of extractPdf(file, source)) {
-      if (part.page === 1) {
-        // Edition identifiers are immutable. A duplicate key rejects a conflicting revision.
+    for await (const part of extractPdf(
+      file,
+      source,
+      undefined,
+      expectedHash,
+      async (edition, pages) => {
+        const identity = {
+          _id: source.id,
+          contentHash: edition.contentHash,
+          title: source.title,
+          language: source.language,
+          rights,
+        };
         await sources.updateOne(
+          { ...identity, status: { $ne: "retired" } },
           {
-            _id: source.id,
-            contentHash: part.edition.contentHash,
-            status: { $ne: "retired" },
-            title: source.title,
-            language: source.language,
-            rights,
+            $setOnInsert: {
+              ...edition,
+              status: "processing",
+              processedPages: 0,
+            },
           },
-          { $setOnInsert: { ...part.edition, status: "processing" } },
           { upsert: true },
         );
-        claimed = true;
-        const existing = await sources.findOne({
-          _id: source.id,
+        existing = await sources.findOne({
+          ...identity,
           $or: [
             { status: "ready" },
             { status: "review", "reviewPages.0": { $exists: true } },
           ],
         });
-        if (existing) return existing;
-      }
+        if (existing) return pages + 1;
+        const job = await sources.findOneAndUpdate(
+          {
+            ...identity,
+            status: { $in: ["processing", "failed"] },
+            $or: [
+              { lease: { $exists: false } },
+              { "lease.expiresAt": { $lte: new Date() } },
+            ],
+          },
+          {
+            $set: {
+              pages,
+              status: "processing",
+              lease: { token, expiresAt: expiresAt() },
+            },
+          },
+          { returnDocument: "after" },
+        );
+        if (!job)
+          throw new ImportInProgress("Edition already has an active import");
+        claimed = true;
+        return (job.processedPages ?? 0) + 1;
+      },
+    )) {
+      const renewed = await sources.updateOne(owner, {
+        $set: { "lease.expiresAt": expiresAt() },
+      });
+      if (!renewed.matchedCount)
+        throw new Error("Edition import lease was lost");
       if (part.passages.length) {
         await passages.bulkWrite(
           part.passages.map((p, ordinal) => ({
@@ -74,27 +123,44 @@ export async function importSource(
           })),
         );
       }
-      if (part.status === "ocr-review" || !part.passages.length)
-        reviewPages.push(part.page);
-      pages = part.page;
-    }
-    return await sources.findOneAndUpdate(
-      { _id: source.id, status: { $ne: "retired" } },
-      {
+      const needsReview = part.status === "ocr-review" || !part.passages.length;
+      const checkpoint = await sources.updateOne(owner, {
         $set: {
-          pages,
-          reviewPages,
-          status: reviewPages.length ? "review" : "ready",
+          processedPages: part.page,
+          ...(part.ocrConfidence !== undefined
+            ? { ["ocrConfidence." + part.page]: part.ocrConfidence }
+            : {}),
         },
-      },
+        ...(needsReview ? { $addToSet: { reviewPages: part.page } } : {}),
+      });
+      if (!checkpoint.matchedCount)
+        throw new Error("Edition import lease was lost");
+    }
+    if (existing) return existing;
+    return await sources.findOneAndUpdate(
+      { ...owner, $expr: { $eq: ["$processedPages", "$pages"] } },
+      [
+        {
+          $set: {
+            status: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ["$reviewPages", []] } }, 0] },
+                "review",
+                "ready",
+              ],
+            },
+          },
+        },
+        { $unset: "lease" },
+      ],
       { returnDocument: "after" },
     );
   } catch (error) {
     if (claimed)
-      await sources.updateOne(
-        { _id: source.id, status: "processing" },
-        { $set: { status: "failed" } },
-      );
+      await sources.updateOne(owner, {
+        $set: { status: "failed" },
+        $unset: { lease: "" },
+      });
     throw error;
   } finally {
     // A concurrent retirement can run while Poppler is extracting a later page.
@@ -115,7 +181,7 @@ export async function searchLibrary(db: Db, q: string) {
       .findOne(approvedSource, { projection: { _id: 1 } }))
   )
     return [];
-  return db
+  const matches = await db
     .collection("libraryPassages")
     .aggregate<Passage>(
       [
@@ -146,4 +212,5 @@ export async function searchLibrary(db: Db, q: string) {
       { maxTimeMS: 5000 },
     )
     .toArray();
+  return matches.filter((passage) => safeEvidence(passage.text));
 }

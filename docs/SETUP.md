@@ -18,7 +18,7 @@ From a third terminal run EXPO_PUBLIC_API_URL=http://YOUR_LAN_IP:4100/api/v1 pnp
 
 ### Import and search an authorized edition
 
-From the repository root, export MONGODB_URI and run the trusted operator command with the source file, immutable edition ID, title, language and documented reuse basis:
+From the repository root, set `MONGODB_URI` and `CORPUS_MANIFEST_PATH` for an operator-reviewed manifest as described in [Corpus ingestion](CORPUS_INGESTION.md). Run the command with the source file, immutable edition ID, title, language and documented reuse basis:
 
     pnpm --filter @atharv/server exec tsx src/library/import.ts /path/to/approved.pdf edition-id "Edition title" en "Reuse basis"
 

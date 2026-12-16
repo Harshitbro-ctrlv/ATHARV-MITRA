@@ -96,6 +96,16 @@ test("Poppler extracts the fixture page and preserves its citation", async (t) =
   assert.equal(pages.length, 1);
   assert.equal(pages[0].page, 1);
   assert.equal(pages[0].passages[0].text, "Synthetic page one");
+  const resumed = [];
+  for await (const page of extractPdf(
+    file,
+    edition,
+    undefined,
+    pages[0].edition.contentHash,
+    async (_, total) => total + 1,
+  ))
+    resumed.push(page);
+  assert.deepEqual(resumed, []);
   await t.test(
     "Mongo library retries imports and hides unfinished editions",
     { skip: !process.env.TEST_MONGODB_URI },

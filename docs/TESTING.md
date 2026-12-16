@@ -9,3 +9,7 @@ The browser smoke flow uses a 390 × 844 viewport, checks API connectivity, regi
 The browser regression script tests signup, a cited answer, bookmarks, feedback, conversation management, language persistence, logout and a narrow viewport. Use a disposable database and import a self-authored PDF titled "Reader test edition" containing the word "water" on page 1. Install Python Playwright and Chromium; with both dev servers running, execute python tests/web/reader.py. Set WEB_TEST_ORIGIN if the frontend runs on another origin. This script creates a test account. Never run it against personal or production data.
 
 For the complete backend suite set TEST_MONGODB_URI and TEST_QDRANT_URL to isolated test instances, then run pnpm test. Provider-dependent tests use fixtures; the Qdrant integration test exercises actual vector storage. Use pnpm build:vercel to generate the web assets and bundled function.
+
+## Staged wellness changes
+
+The local server suite passed 21 tests with portable Poppler. Five MongoDB or Qdrant integration checks were skipped because no disposable services were configured. The new tests exercise publication approval, Gemini's JSON response through a mocked HTTP call, and multilingual safety bypass of retrieval. No live provider or Tesseract language-pack test was run. The production web bundle built successfully. Repository-wide Prettier reported existing formatting differences, so formatting verification for this change is scoped to the edited files.

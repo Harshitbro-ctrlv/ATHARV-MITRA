@@ -9,7 +9,12 @@ import { z } from "zod";
 import { editionApprovalSchema, maxPdfBytes } from "@atharv/contracts";
 import { fail } from "../auth/routes";
 import type { Database } from "../auth/database";
-import { approvedSource, importSource } from "../library/store";
+import {
+  approvedSource,
+  importSource,
+  ImportInProgress,
+} from "../library/store";
+import { publicationHash } from "../library/governance";
 import { indexReadySources, deleteEditionVectors } from "../rag/evidence";
 import { semanticConfigured } from "../rag/providers";
 
@@ -71,6 +76,7 @@ const sourceFields = {
   rights: 1,
   status: 1,
   pages: 1,
+  processedPages: 1,
   reviewCount: { $size: { $ifNull: ["$reviewPages", []] } },
   indexedAt: { $ifNull: ["$semanticIndex.indexedAt", null] },
 };
@@ -290,8 +296,24 @@ export function adminRoutes(connection: Database) {
       const db = connection.client.db();
       let result;
       try {
-        result = await importSource(db, file, { id, title, language }, rights);
+        const hash = await publicationHash(id, { title, language });
+        if (!hash)
+          return fail(
+            res,
+            422,
+            "SOURCE_NOT_APPROVED",
+            "This edition has no matching corpus publication approval.",
+          );
+        result = await importSource(
+          db,
+          file,
+          { id, title, language },
+          rights,
+          hash,
+        );
       } catch (error) {
+        if (error instanceof ImportInProgress)
+          return fail(res, 409, "IMPORT_IN_PROGRESS", error.message);
         if (error instanceof MongoServerError && error.code === 11000)
           return fail(
             res,
@@ -351,12 +373,15 @@ export function adminRoutes(connection: Database) {
       return fail(res, 400, "INVALID_INPUT", "Invalid review page");
     const db = connection.client.db();
     const record = await db
-      .collection<{ _id: string; status: string; reviewPages: number[] }>(
-        "sourceDocuments",
-      )
+      .collection<{
+        _id: string;
+        status: string;
+        reviewPages: number[];
+        ocrConfidence?: Record<string, number | null>;
+      }>("sourceDocuments")
       .findOne(
         { _id: id, status: "review" },
-        { projection: { reviewPages: { $slice: 1 } } },
+        { projection: { reviewPages: { $slice: 1 }, ocrConfidence: 1 } },
       );
     const page = record?.reviewPages?.[0];
     if (!page)
@@ -372,6 +397,7 @@ export function adminRoutes(connection: Database) {
       success: true,
       data: {
         page,
+        ocrConfidence: record?.ocrConfidence?.[page] ?? null,
         chunks: rows.slice(0, 10).map((row) => row.text),
         more: rows.length > 10,
       },

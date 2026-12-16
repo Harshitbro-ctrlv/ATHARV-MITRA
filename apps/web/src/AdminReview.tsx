@@ -67,6 +67,11 @@ export default function AdminReview({
         (record ? (
           <>
             <h4>Verify PDF page {record.page} against the original</h4>
+            {typeof record.ocrConfidence === "number" && (
+              <p>
+                Mean OCR word confidence {Math.round(record.ocrConfidence)}%
+              </p>
+            )}
             {record.chunks.map((chunk, i) => (
               <p key={offset + i}>{chunk}</p>
             ))}

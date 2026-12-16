@@ -237,7 +237,8 @@ function ImageTool({ token, language, status }: ToolProps) {
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
             />
-            I agree to send this image, its metadata and my caption to OpenAI
+            I agree to send this image, its metadata and my caption to{" "}
+            {status?.provider ?? "the configured provider"}
             for visual description. Atharv Mitra keeps no copy of the upload.
           </label>
           <button
@@ -431,10 +432,14 @@ function VoiceTool({ token, language, status }: ToolProps) {
   function speak() {
     if (!answer) return;
     void run("speaking", async (signal) => {
-      const response = await mediaRequest("/voice/speak", token, signal, {
-        text: answer.answer,
-        language,
-      });
+      const input =
+        status?.provider === "Gemini"
+          ? {
+              conversationId: answer.conversationId,
+              messageId: answer.messageId,
+            }
+          : { text: answer.answer, language };
+      const response = await mediaRequest("/voice/speak", token, signal, input);
       const audio = await response.blob();
       if (!signal.aborted) setSpoken(audio);
     });
@@ -467,8 +472,9 @@ function VoiceTool({ token, language, status }: ToolProps) {
             disabled={busy}
             onChange={(e) => setConsent(e.target.checked)}
           />
-          I agree to send my recording to OpenAI when I select Transcribe.
-          Atharv Mitra keeps no copy of the audio.
+          I agree to send my recording to{" "}
+          {status?.provider ?? "the configured provider"} when I select
+          Transcribe. Atharv Mitra keeps no copy of the audio.
         </label>
       )}
       {canRecord && (
@@ -585,7 +591,7 @@ function VoiceTool({ token, language, status }: ToolProps) {
           )}
           {status?.speech && !spoken && (
             <button type="button" disabled={busy} onClick={speak}>
-              Generate AI narration with OpenAI
+              Generate AI narration
             </button>
           )}
           {status && !status.speech && (

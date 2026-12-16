@@ -1,6 +1,8 @@
 import type { Db } from "mongodb";
 import { libraryPassageSchema } from "@atharv/contracts";
 import { approvedSource as eligible, searchLibrary } from "../library/store";
+import { publicationHash } from "../library/governance";
+import { safeEvidence } from "../chat/safety";
 import { indexPassages, retrieve, type Passage } from "./passages";
 import {
   HttpEmbeddings,
@@ -46,6 +48,11 @@ export async function indexReadySources(db: Db, editionId?: string) {
   let prepared = false;
   try {
     for await (const source of cursor) {
+      if (
+        config.gemini &&
+        (await publicationHash(source._id)) !== source.contentHash
+      )
+        continue;
       const index = new QdrantIndex(config, [source]);
       if (!prepared) {
         await index.prepare();
@@ -74,6 +81,7 @@ export async function indexReadySources(db: Db, editionId?: string) {
       let batch: Passage[] = [];
       try {
         for await (const row of chunks) {
+          if (!safeEvidence(row.text)) continue;
           batch.push(libraryPassageSchema.parse(row));
           if (batch.length === 32) {
             await processBatch(batch);
@@ -135,28 +143,68 @@ function lexicalTerms(text: string) {
   ).filter((term) => !questionWords.has(term));
 }
 
+const equivalentTerms = [
+  ["dinacharya", "daily routine", "दिनचर्या"],
+  ["ritucharya", "seasonal routine", "ऋतुचर्या"],
+  ["ahara", "diet", "आहार"],
+  ["nidra", "sleep", "नींद", "निद्रा"],
+  ["vyayama", "exercise", "व्यायाम"],
+  ["yoga", "योग"],
+  ["pachana", "digestion", "पाचन"],
+];
+
 export async function searchEvidence(
   db: Db,
   query: string,
 ): Promise<Passage[]> {
   const q = query.normalize("NFC").replace(/\s+/gu, " ").trim();
   if (!q) return [];
-  if (!semanticConfigured()) {
-    const terms = new Set(lexicalTerms(q));
-    if (!terms.size) return [];
-    const passages = await searchLibrary(db, [...terms].join(" "));
-    return passages
-      .filter((p) => lexicalTerms(p.text).some((term) => terms.has(term)))
-      .slice(0, 5);
+  const terms = new Set(lexicalTerms(q));
+  for (const group of equivalentTerms)
+    if (
+      group.some((alias) =>
+        alias.includes(" ")
+          ? q.toLowerCase().includes(alias)
+          : terms.has(alias),
+      )
+    )
+      for (const alias of group)
+        for (const term of lexicalTerms(alias)) terms.add(term);
+  let lexical = terms.size
+    ? (await searchLibrary(db, [...terms].join(" "))).filter((p) =>
+        lexicalTerms(p.text).some((term) => terms.has(term)),
+      )
+    : [];
+  if (process.env.AI_PROVIDER === "gemini") {
+    const editions = [...new Set(lexical.map((p) => p.editionId))];
+    const records = await db
+      .collection<IndexedEdition>("sourceDocuments")
+      .find({ ...eligible, _id: { $in: editions } })
+      .toArray();
+    const allowed = new Set<string>();
+    for (const record of records)
+      if ((await publicationHash(record._id)) === record.contentHash)
+        allowed.add(record._id);
+    lexical = lexical.filter((p) => allowed.has(p.editionId));
   }
+  if (!semanticConfigured()) return lexical.slice(0, 5);
   const config = semanticConfig();
   const filter = published(config.profile);
-  const sources = await db
+  let sources = await db
     .collection<IndexedEdition>("sourceDocuments")
     .find(filter, {
       projection: { _id: 1, contentHash: 1 },
     })
     .toArray();
+  if (process.env.AI_PROVIDER === "gemini") {
+    const allowed = await Promise.all(
+      sources.map(
+        async (source) =>
+          (await publicationHash(source._id)) === source.contentHash,
+      ),
+    );
+    sources = sources.filter((_, index) => allowed[index]);
+  }
   const hits = await retrieve(
     q,
     sources.map((s) => s._id),
@@ -164,7 +212,7 @@ export async function searchEvidence(
     new QdrantIndex(config, sources),
     config.threshold,
   );
-  if (!hits.length) return [];
+  if (!hits.length) return lexical.slice(0, 5);
 
   // Recheck withdrawal, revision and canonical text after both remote calls have finished.
   const canonical = await db
@@ -189,10 +237,11 @@ export async function searchEvidence(
     .toArray();
   const revisions = new Map(sources.map((s) => [s._id, s.contentHash]));
   const rows = new Map(canonical.map((p) => [p.id, p]));
-  return hits.flatMap((hit) => {
+  const dense = hits.flatMap((hit) => {
     const row = rows.get(hit.id);
     if (
       !row ||
+      !safeEvidence(row.text) ||
       row.editionId !== hit.editionId ||
       row.contentHash !== revisions.get(row.editionId) ||
       row.text !== hit.text ||
@@ -203,6 +252,16 @@ export async function searchEvidence(
       return [];
     return [libraryPassageSchema.parse(row)];
   });
+  const merged = new Map<string, { passage: Passage; score: number }>();
+  for (const ranking of [dense, lexical])
+    ranking.forEach((passage, rank) => {
+      const score = (merged.get(passage.id)?.score ?? 0) + 1 / (61 + rank);
+      merged.set(passage.id, { passage, score });
+    });
+  return [...merged.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map(({ passage }) => passage);
 }
 
 export async function evidenceHealth(db: Db) {

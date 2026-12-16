@@ -7,6 +7,7 @@ import type { Embeddings, Passage, VectorIndex } from "./passages";
 export function semanticConfigured(env = process.env) {
   return Boolean(
     env.RAG_EMBEDDING_URL ||
+    (env.AI_PROVIDER === "gemini" && env.GEMINI_EMBED_MODEL) ||
     env.QDRANT_URL ||
     env.RAG_EMBEDDING_MODEL ||
     env.RAG_EMBEDDING_DIMENSIONS,
@@ -28,9 +29,19 @@ function serviceUrl(raw: string | undefined, name: string) {
 }
 
 export function semanticConfig(env = process.env) {
-  const endpoint = serviceUrl(env.RAG_EMBEDDING_URL, "RAG_EMBEDDING_URL");
+  const gemini = env.AI_PROVIDER === "gemini" && !!env.GEMINI_EMBED_MODEL;
+  const endpoint = gemini
+    ? "https://generativelanguage.googleapis.com/v1beta"
+    : serviceUrl(env.RAG_EMBEDDING_URL, "RAG_EMBEDDING_URL");
   const qdrant = serviceUrl(env.QDRANT_URL, "QDRANT_URL");
-  const model = z.string().trim().min(1).parse(env.RAG_EMBEDDING_MODEL);
+  const model = gemini
+    ? z
+        .string()
+        .regex(/^gemini-[\w.-]+$/)
+        .parse(env.GEMINI_EMBED_MODEL)
+    : z.string().trim().min(1).parse(env.RAG_EMBEDDING_MODEL);
+  if (gemini && !env.GEMINI_API_KEY)
+    throw new Error("Set GEMINI_API_KEY for Gemini embeddings");
   const dimensions = z.coerce
     .number()
     .int()
@@ -55,6 +66,7 @@ export function semanticConfig(env = process.env) {
   const profile = digest([1, endpoint, model, dimensions, qdrant, collection]);
   return {
     endpoint,
+    gemini,
     model,
     dimensions,
     collection,
@@ -62,7 +74,7 @@ export function semanticConfig(env = process.env) {
     threshold,
     profile,
     tokenPrice,
-    embeddingKey: env.RAG_EMBEDDING_API_KEY,
+    embeddingKey: gemini ? env.GEMINI_API_KEY : env.RAG_EMBEDDING_API_KEY,
     qdrantKey: env.QDRANT_API_KEY,
   };
 }
@@ -110,6 +122,44 @@ export class HttpEmbeddings implements Embeddings {
   constructor(private config: Config) {}
   async embed(texts: string[]) {
     const { endpoint, model, embeddingKey, dimensions } = this.config;
+    if (this.config.gemini) {
+      const resource = `models/${model}`;
+      const response = await request(
+        "Embedding provider",
+        `${endpoint}/${resource}:batchEmbedContents`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": embeddingKey!,
+          },
+          body: JSON.stringify({
+            requests: texts.map((text) => ({
+              model: resource,
+              content: { parts: [{ text }] },
+              outputDimensionality: dimensions,
+            })),
+          }),
+        },
+      );
+      const data = z
+        .object({
+          embeddings: z
+            .array(
+              z.object({
+                values: z
+                  .array(z.number())
+                  .length(dimensions)
+                  .refine((vector) => vector.some((value) => value !== 0)),
+              }),
+            )
+            .length(texts.length),
+        })
+        .parse(await response.json());
+      this.requests++;
+      this.missingUsage++;
+      return data.embeddings.map(({ values }) => values);
+    }
     const response = await request("Embedding provider", endpoint, {
       method: "POST",
       headers: {

@@ -6,6 +6,8 @@ import {
   mediaByteLimit,
   mediaLanguageSchema,
   speechInputSchema,
+  speechAnswerRefSchema,
+  type MediaLanguage,
 } from "@atharv/contracts";
 import { fail } from "../auth/routes";
 import { classifyRequest, safetyReply } from "../chat/safety";
@@ -14,8 +16,22 @@ import { validAudio, validImage } from "./validation";
 
 export function mediaRoutes(
   provider: MediaProvider | undefined = configuredMediaProvider(),
+  findSpeechAnswer?: (
+    userId: unknown,
+    conversationId: string,
+    messageId: string,
+  ) => Promise<{ text: string; language: MediaLanguage } | undefined>,
 ) {
   const router = Router();
+  type Capability = "vision" | "transcription" | "speech";
+  const supports = (capability: Capability) =>
+    Boolean(
+      provider &&
+      (provider.capabilities?.[capability] ?? true) &&
+      (capability !== "speech" ||
+        provider.name !== "Gemini" ||
+        findSpeechAnswer),
+    );
   router.use(["/media", "/vision", "/voice"], (_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     if (!res.locals.user?._id)
@@ -26,10 +42,10 @@ export function mediaRoutes(
     res.json({
       success: true,
       data: {
-        vision: Boolean(provider),
-        transcription: Boolean(provider),
-        speech: Boolean(provider),
-        provider: provider ? "OpenAI" : null,
+        vision: supports("vision"),
+        transcription: supports("transcription"),
+        speech: supports("speech"),
+        provider: provider ? (provider.name ?? "OpenAI") : null,
       },
     });
   });
@@ -50,22 +66,27 @@ export function mediaRoutes(
         ),
     }),
   );
-  const available: RequestHandler = (_req, res, next) => {
-    if (!provider)
-      return fail(
-        res,
-        503,
-        "MEDIA_UNAVAILABLE",
-        "The media provider is not configured.",
-      );
-    next();
-  };
+  const available =
+    (capability: Capability): RequestHandler =>
+    (_req, res, next) => {
+      if (!supports(capability))
+        return fail(
+          res,
+          503,
+          "MEDIA_UNAVAILABLE",
+          "The media provider is not configured.",
+        );
+      next();
+    };
   const parseUpload = express.raw({
     type: () => true,
     limit: mediaByteLimit,
     inflate: false,
   });
-  function upload(types: readonly string[]): RequestHandler[] {
+  function upload(
+    types: readonly string[],
+    capability: Capability,
+  ): RequestHandler[] {
     return [
       (req, res, next) => {
         if (req.get("X-Media-Consent") !== "true")
@@ -90,7 +111,7 @@ export function mediaRoutes(
           return fail(res, 400, "INVALID_INPUT", "Choose English or Hindi.");
         next();
       },
-      available,
+      available(capability),
       (req, _res, next) => {
         const deadline = setTimeout(() => req.destroy(), 30000);
         req.once("close", () => clearTimeout(deadline));
@@ -122,80 +143,110 @@ export function mediaRoutes(
       },
     ];
   }
-  router.post("/vision/analyze", ...upload(imageTypes), async (req, res) => {
-    const mime = req.get("Content-Type")!.split(";")[0].trim().toLowerCase();
-    const language = mediaLanguageSchema.parse(req.query.language);
-    let context: string;
-    try {
-      context = decodeURIComponent(req.get("X-Media-Context") || "").trim();
-    } catch {
-      return fail(res, 400, "INVALID_INPUT", "Invalid image caption.");
+  router.post(
+    "/vision/analyze",
+    ...upload(imageTypes, "vision"),
+    async (req, res) => {
+      const mime = req.get("Content-Type")!.split(";")[0].trim().toLowerCase();
+      const language = mediaLanguageSchema.parse(req.query.language);
+      let context: string;
+      try {
+        context = decodeURIComponent(req.get("X-Media-Context") || "").trim();
+      } catch {
+        return fail(res, 400, "INVALID_INPUT", "Invalid image caption.");
+      }
+      if (context.length > 300)
+        return fail(
+          res,
+          400,
+          "INVALID_INPUT",
+          "Limit the caption to 300 characters.",
+        );
+      if (!validImage(req.body, mime))
+        return fail(
+          res,
+          422,
+          "INVALID_IMAGE",
+          "Choose a valid JPEG or PNG under 25 megapixels.",
+        );
+      const risk = classifyRequest(context);
+      if (
+        context &&
+        (risk === "emergency" || risk === "medical" || risk === "unsupported")
+      )
+        return res.json({
+          success: true,
+          data: {
+            observation:
+              language === "hi"
+                ? "तस्वीर का विश्लेषण नहीं किया गया।"
+                : "Image analysis was skipped.",
+            guidance: safetyReply(risk, language),
+          },
+        });
+      try {
+        res.json({
+          success: true,
+          data: await provider!.observe(req.body, mime, context, language),
+        });
+      } catch {
+        fail(
+          res,
+          502,
+          "VISION_FAILED",
+          "The image could not be described. Try again later.",
+        );
+      }
+    },
+  );
+  router.post(
+    "/voice/transcribe",
+    ...upload(audioTypes, "transcription"),
+    async (req, res) => {
+      const mime = req.get("Content-Type")!.split(";")[0].trim().toLowerCase();
+      if (!validAudio(req.body, mime))
+        return fail(
+          res,
+          422,
+          "INVALID_AUDIO",
+          "Choose a valid voice recording.",
+        );
+      try {
+        const text = await provider!.transcribe(
+          req.body,
+          mime,
+          mediaLanguageSchema.parse(req.query.language),
+        );
+        res.json({ success: true, data: { text } });
+      } catch {
+        fail(
+          res,
+          502,
+          "TRANSCRIPTION_FAILED",
+          "Transcription failed. Record again or type your question.",
+        );
+      }
+    },
+  );
+  router.post("/voice/speak", available("speech"), async (req, res) => {
+    let input = req.body;
+    if (provider?.name === "Gemini") {
+      const reference = speechAnswerRefSchema.safeParse(input);
+      if (!reference.success)
+        return fail(
+          res,
+          400,
+          "INVALID_INPUT",
+          "Choose a written answer to read aloud.",
+        );
+      input = await findSpeechAnswer?.(
+        res.locals.user._id,
+        reference.data.conversationId,
+        reference.data.messageId,
+      );
+      if (!input) return fail(res, 404, "NOT_FOUND", "Answer unavailable.");
     }
-    if (context.length > 300)
-      return fail(
-        res,
-        400,
-        "INVALID_INPUT",
-        "Limit the caption to 300 characters.",
-      );
-    if (!validImage(req.body, mime))
-      return fail(
-        res,
-        422,
-        "INVALID_IMAGE",
-        "Choose a valid JPEG or PNG under 25 megapixels.",
-      );
-    const risk = classifyRequest(context);
-    if (
-      context &&
-      (risk === "emergency" || risk === "medical" || risk === "unsupported")
-    )
-      return res.json({
-        success: true,
-        data: {
-          observation:
-            language === "hi"
-              ? "तस्वीर का विश्लेषण नहीं किया गया।"
-              : "Image analysis was skipped.",
-          guidance: safetyReply(risk, language),
-        },
-      });
-    try {
-      res.json({
-        success: true,
-        data: await provider!.observe(req.body, mime, context, language),
-      });
-    } catch {
-      fail(
-        res,
-        502,
-        "VISION_FAILED",
-        "The image could not be described. Try again later.",
-      );
-    }
-  });
-  router.post("/voice/transcribe", ...upload(audioTypes), async (req, res) => {
-    const mime = req.get("Content-Type")!.split(";")[0].trim().toLowerCase();
-    if (!validAudio(req.body, mime))
-      return fail(res, 422, "INVALID_AUDIO", "Choose a valid voice recording.");
-    try {
-      const text = await provider!.transcribe(
-        req.body,
-        mime,
-        mediaLanguageSchema.parse(req.query.language),
-      );
-      res.json({ success: true, data: { text } });
-    } catch {
-      fail(
-        res,
-        502,
-        "TRANSCRIPTION_FAILED",
-        "Transcription failed. Record again or type your question.",
-      );
-    }
-  });
-  router.post("/voice/speak", available, async (req, res) => {
-    const result = speechInputSchema.safeParse(req.body);
+    const result = speechInputSchema.safeParse(input);
     if (!result.success)
       return fail(
         res,
@@ -208,7 +259,7 @@ export function mediaRoutes(
         result.data.text,
         result.data.language,
       );
-      res.type("audio/mpeg").send(audio);
+      res.type(provider?.speechMime ?? "audio/mpeg").send(audio);
     } catch {
       fail(
         res,

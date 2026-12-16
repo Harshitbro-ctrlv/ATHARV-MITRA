@@ -1,4 +1,5 @@
 import { approvedSource } from "./store";
+import { safeEvidence } from "../chat/safety";
 import { Router } from "express";
 import type { Db } from "mongodb";
 import { fail } from "../auth/routes";
@@ -8,9 +9,11 @@ export function libraryRoutes(db: Db) {
   const documents = db.collection<{ _id: string; status: string }>(
     "sourceDocuments",
   );
-  const passages = db.collection<{ _id: string; editionId: string }>(
-    "libraryPassages",
-  );
+  const passages = db.collection<{
+    _id: string;
+    editionId: string;
+    text: string;
+  }>("libraryPassages");
   router.get("/documents", async (req, res) => {
     const after = typeof req.query.after === "string" ? req.query.after : "";
     res.json({
@@ -39,6 +42,7 @@ export function libraryRoutes(db: Db) {
       { projection: { _id: 0 } },
     );
     return value &&
+      safeEvidence(value.text) &&
       (await documents.findOne(
         { _id: value.editionId, ...approvedSource },
         { projection: { _id: 1 } },
@@ -100,7 +104,13 @@ export function libraryRoutes(db: Db) {
         { $unset: "_id" },
       ])
       .toArray();
-    res.json({ success: true, data });
+    res.json({
+      success: true,
+      data: data.filter(
+        (record) =>
+          typeof record.text === "string" && safeEvidence(record.text),
+      ),
+    });
   });
   return router;
 }

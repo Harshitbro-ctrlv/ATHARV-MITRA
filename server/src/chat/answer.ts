@@ -22,7 +22,7 @@ export async function answerQuestion(
   previousQuestion?: string,
 ): Promise<Answer> {
   const followUp =
-    /^(?:tell me more|what else|explain (?:it|that|this)|go on|can you elaborate|और बताइए|और बताओ|इसे समझा)/iu.test(
+    /^(?:tell me more|what else|explain (?:it|that|this)|go on|can you elaborate|(?:what|how) about (?:it|that|this)|(?:can|should) i (?:do|try|use) (?:it|that|this)|aur batao|iska |uska |और बताइए|और बताओ|इसे समझा|इसके लिए)/iu.test(
       query,
     );
   const searchQuery =
@@ -68,28 +68,27 @@ export async function answerQuestion(
         };
       // The model chooses a span. Source identity, text, and page are validated locally.
       resolveCitations(passages, [choice]);
-      if (safeEvidence(choice.quote)) {
-        source = passages.find((p) => p.id === choice.id)!;
-        quote = choice.quote;
-        kind = "assisted";
-        if (
-          choice.explanation &&
-          safeEvidence(choice.explanation) &&
-          !/[\p{N}[\]<>#\n]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+[ivxlcdm]+\b/iu.test(
-            choice.explanation,
-          ) &&
-          (await selector.verifyExplanation?.(
-            searchQuery,
-            language,
-            quote,
-            choice.explanation,
-          ))
-        ) {
-          explanation = choice.explanation;
-        }
+      if (!safeEvidence(choice.quote)) return abstention;
+      source = passages.find((p) => p.id === choice.id)!;
+      quote = choice.quote;
+      kind = "assisted";
+      if (
+        choice.explanation &&
+        safeEvidence(choice.explanation) &&
+        !/[\p{N}[\]<>#\n]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+[ivxlcdm]+\b/iu.test(
+          choice.explanation,
+        ) &&
+        (await selector.verifyExplanation?.(
+          searchQuery,
+          language,
+          quote,
+          choice.explanation,
+        ))
+      ) {
+        explanation = choice.explanation;
       }
     } catch {
-      // A timeout, unavailable service or invalid quotation uses the original source extract.
+      return abstention;
     }
   }
   const intro = language === "hi" ? "स्रोत का मूल अंश" : "From the source";

@@ -35,13 +35,72 @@ const verificationInstructions = `Check an explanation for an educational reader
 export function configuredSelector(
   env: NodeJS.ProcessEnv = process.env,
 ): EvidenceSelector | undefined {
-  const key = env.OPENAI_API_KEY,
-    model = env.CHAT_MODEL;
+  const provider = env.AI_PROVIDER || "openai";
+  if (provider !== "openai" && provider !== "gemini")
+    throw new Error("AI_PROVIDER must be openai or gemini");
+  const key = provider === "gemini" ? env.GEMINI_API_KEY : env.OPENAI_API_KEY;
+  const model = provider === "gemini" ? env.GEMINI_CHAT_MODEL : env.CHAT_MODEL;
+  if (
+    provider === "gemini" &&
+    (!key || !model || !/^gemini-[\w.-]+$/.test(model))
+  )
+    throw new Error(
+      "Set GEMINI_API_KEY and a Gemini model ID in GEMINI_CHAT_MODEL",
+    );
   if (!model || !key) return undefined;
   async function complete(
     instructions: string,
     payload: unknown,
   ): Promise<unknown> {
+    if (provider === "gemini") {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model!)}:generateContent`,
+        {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            "x-goog-api-key": key!,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(5000),
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instructions }] },
+            contents: [
+              { role: "user", parts: [{ text: JSON.stringify(payload) }] },
+            ],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+        },
+      );
+      if (!response.ok) throw new Error("Evidence provider unavailable");
+      const body = z
+        .object({
+          candidates: z
+            .array(
+              z.object({
+                finishReason: z.literal("STOP"),
+                content: z.object({
+                  parts: z
+                    .array(
+                      z.object({
+                        text: z.string().optional(),
+                        thought: z.boolean().optional(),
+                      }),
+                    )
+                    .min(1),
+                }),
+              }),
+            )
+            .min(1),
+        })
+        .parse(await response.json());
+      return JSON.parse(
+        body.candidates[0].content.parts
+          .filter((part) => !part.thought)
+          .map((part) => part.text ?? "")
+          .join(""),
+      );
+    }
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       redirect: "error",

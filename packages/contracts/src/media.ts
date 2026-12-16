@@ -14,7 +14,7 @@ export const mediaStatusSchema = z.object({
   vision: z.boolean(),
   transcription: z.boolean(),
   speech: z.boolean(),
-  provider: z.literal("OpenAI").nullable(),
+  provider: z.enum(["OpenAI", "Gemini"]).nullable(),
 });
 export const observationSchema = z.object({
   observation: z.string(),
@@ -29,5 +29,9 @@ export const speechInputSchema = z
     language: mediaLanguageSchema,
   })
   .strict();
+export const speechAnswerRefSchema = z.strictObject({
+  conversationId: z.string().regex(/^[a-f\d]{24}$/i),
+  messageId: z.string().regex(/^[a-f\d]{24}$/i),
+});
 export type MediaStatus = z.infer<typeof mediaStatusSchema>;
 export type Observation = z.infer<typeof observationSchema>;

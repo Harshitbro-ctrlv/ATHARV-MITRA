@@ -113,8 +113,8 @@ test("provider can select only exact text from retrieved passages", async () => 
   ];
   for (const selector of invalidSelectors) {
     const fallback = await answerQuestion("water", "en", search, selector);
-    assert.equal(fallback.kind, "extractive");
-    assert.ok(fallback.answer.includes(source.text));
+    assert.equal(fallback.kind, "insufficient");
+    assert.deepEqual(fallback.sources, []);
     assert.ok(!fallback.answer.includes("unattested"));
   }
   const abstain = await answerQuestion("water", "en", search, {

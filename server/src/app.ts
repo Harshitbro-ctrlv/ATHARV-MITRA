@@ -1,6 +1,8 @@
 import { chatRoutes } from "./chat/routes";
 import { adminRoutes } from "./admin/routes";
 import { mediaRoutes } from "./media/routes";
+import { ObjectId } from "mongodb";
+import type { ChatTurn } from "@atharv/contracts";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -51,7 +53,28 @@ export function createApp(
   });
   if (accounts) {
     app.use("/api/v1", accountRoutes(accounts.db, accounts.key, webOrigin));
-    app.use("/api/v1", chatRoutes(accounts.db), mediaRoutes());
+    app.use(
+      "/api/v1",
+      chatRoutes(accounts.db),
+      mediaRoutes(undefined, async (userId, conversationId, messageId) => {
+        if (!(userId instanceof ObjectId)) return;
+        const record = await accounts.db.client
+          .db()
+          .collection<{ _id: ObjectId; userId: ObjectId; turns: ChatTurn[] }>(
+            "conversations",
+          )
+          .findOne(
+            {
+              _id: new ObjectId(conversationId),
+              userId,
+              "turns.id": messageId,
+            },
+            { projection: { "turns.$": 1 }, maxTimeMS: 5000 },
+          );
+        const turn = record?.turns[0];
+        if (turn) return { text: turn.answer, language: turn.language };
+      }),
+    );
     app.use("/api/v1/admin", adminRoutes(accounts.db));
   } else
     app.use(

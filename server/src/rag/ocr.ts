@@ -1,12 +1,15 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
 export interface PageOcr {
-  recognize(pdfPath: string, page: number): Promise<string>;
+  recognize(
+    pdfPath: string,
+    page: number,
+  ): Promise<string | { text: string; confidence: number | null }>;
 }
 
 export function configuredOcr(
@@ -37,12 +40,34 @@ export function configuredOcr(
           ],
           { timeout: 30000, maxBuffer: 1024 * 1024 },
         );
-        const { stdout } = await run(
+        await run(
           "tesseract",
-          [prefix + ".png", "stdout", "-l", languages],
+          [prefix + ".png", prefix, "-l", languages, "txt", "tsv"],
           { timeout: 45000, maxBuffer: 1024 * 1024, encoding: "utf8" },
         );
-        return stdout;
+        const [text, tsv] = await Promise.all([
+          readFile(prefix + ".txt", "utf8"),
+          readFile(prefix + ".tsv", "utf8"),
+        ]);
+        const words = tsv
+          .split(/\r?\n/u)
+          .slice(1)
+          .flatMap((line) => {
+            const columns = line.split("\t");
+            const confidence = Number(columns[10]);
+            return columns[0] === "5" &&
+              columns[11]?.trim() &&
+              confidence >= 0 &&
+              confidence <= 100
+              ? [confidence]
+              : [];
+          });
+        return {
+          text,
+          confidence: words.length
+            ? words.reduce((sum, value) => sum + value, 0) / words.length
+            : null,
+        };
       } finally {
         await rm(dir, { force: true, recursive: true });
       }

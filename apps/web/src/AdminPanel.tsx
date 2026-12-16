@@ -263,6 +263,13 @@ export default function AdminPanel({ token }: { token: string }) {
                   " · " + source.pages + " PDF pages"}
               </p>
               <p>{source.rights || "Reuse basis unrecorded"}</p>
+              {(source.status === "processing" || source.status === "failed") &&
+                source.processedPages !== undefined && (
+                  <p>
+                    Processed {source.processedPages} of{" "}
+                    {source.pages ?? "unknown"} pages.
+                  </p>
+                )}
               {source.reviewCount > 0 && (
                 <p>{source.reviewCount} pages require review.</p>
               )}
