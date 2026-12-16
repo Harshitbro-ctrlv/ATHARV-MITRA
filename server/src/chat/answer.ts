@@ -17,7 +17,7 @@ const insufficient = {
 export async function answerQuestion(
   query: string,
   language: Language,
-  retrieve: (query: string) => Promise<LibraryPassage[]>,
+  retrieve: (query: string, searchPhrase?: string) => Promise<LibraryPassage[]>,
   selector?: EvidenceSelector,
   previousQuestion?: string,
 ): Promise<Answer> {
@@ -43,7 +43,15 @@ export async function answerQuestion(
           : "Hello! What would you like to explore about Ayurveda, everyday wellbeing, or the Vedic sources?",
       sources: [],
     };
-  const passages = (await retrieve(searchQuery))
+  let searchPhrase: string | undefined;
+  try {
+    const planned = await selector?.planRetrieval?.(searchQuery, language);
+    if (planned && /^[\p{L}\p{M}\p{N} ,’'()\-]{3,200}$/u.test(planned) && safeEvidence(planned))
+      searchPhrase = planned;
+  } catch {
+    // The original question can still be searched when planning is unavailable.
+  }
+  const passages = (await retrieve(searchQuery, searchPhrase))
     .filter((p) => p.text.trim() && safeEvidence(p.text))
     .slice(0, 5);
   const abstention: Answer = {
@@ -52,61 +60,72 @@ export async function answerQuestion(
     sources: [],
   };
   if (!passages.length) return abstention;
-  let source = passages[0];
-  let quote = source.text.slice(0, 650).trimEnd();
+  let evidence = [{ source: passages[0], quote: passages[0].text.slice(0, 650).trimEnd() }];
   let kind: Answer["kind"] = "extractive";
   let explanation: string | undefined;
   if (selector) {
     try {
       const choice = await selector.select(searchQuery, language, passages);
       if (choice.kind === "insufficient") return abstention;
-      if (choice.kind !== "quote")
+      if (choice.kind !== "quote" && choice.kind !== "synthesis")
         return {
           kind: choice.kind,
           answer: safetyReply(choice.kind, language),
           sources: [],
         };
-      // The model chooses a span. Source identity, text, and page are validated locally.
-      resolveCitations(passages, [choice]);
-      if (!safeEvidence(choice.quote)) return abstention;
-      source = passages.find((p) => p.id === choice.id)!;
-      quote = choice.quote;
+      const citations = choice.kind === "quote" ? [choice] : choice.citations;
+      if (new Set(citations.map(({ id }) => id)).size !== citations.length)
+        return abstention;
+      resolveCitations(passages, citations);
+      if (citations.some(({ quote }) => !safeEvidence(quote))) return abstention;
+      evidence = citations.map(({ id, quote }) => ({
+        source: passages.find((p) => p.id === id)!,
+        quote,
+      }));
       kind = "assisted";
-      if (
-        choice.explanation &&
-        safeEvidence(choice.explanation) &&
-        !/[\p{N}[\]<>#\n]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+[ivxlcdm]+\b/iu.test(
-          choice.explanation,
-        ) &&
-        (await selector.verifyExplanation?.(
-          searchQuery,
-          language,
-          quote,
-          choice.explanation,
-        ))
-      ) {
-        explanation = choice.explanation;
-      }
+      explanation = choice.explanation;
     } catch {
       return abstention;
     }
   }
+  if (explanation) {
+    try {
+      if (
+        !safeEvidence(explanation) ||
+        /[\p{N}[\]<>#\n]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+[ivxlcdm]+\b/iu.test(explanation) ||
+        !(await selector?.verifyExplanation?.(
+          searchQuery,
+          language,
+          evidence.map(({ quote }) => quote).join("\n\n"),
+          explanation,
+        ))
+      ) explanation = undefined;
+    } catch {
+      explanation = undefined;
+    }
+  }
   const intro = language === "hi" ? "स्रोत का मूल अंश" : "From the source";
-  const cite =
-    source.section ??
-    (language === "hi" ? `पृष्ठ ${source.page}` : `PDF p. ${source.page}`);
-  let answer = `${intro}\n“${quote}”\n${source.title}, ${cite}`;
+  const sources = evidence.map(({ source }) => source);
+  const excerpts = evidence.map(({ source, quote }) => {
+    const cite =
+      source.section ??
+      (language === "hi" ? `पृष्ठ ${source.page}` : `PDF p. ${source.page}`);
+    return `“${quote}”\n${source.title}, ${cite}`;
+  });
+  let answer = `${intro}\n${excerpts.join("\n\n")}`;
   if (explanation) {
     const label = language === "hi" ? "व्याख्या" : "Explanation";
     answer = `${label}\n${explanation}\n\n${answer}`;
   }
   if (
-    !source.section &&
-    (risk === "wellness" || classifyRequest(source.text) === "wellness")
+    sources.some((source) =>
+      !source.section &&
+      (risk === "wellness" || classifyRequest(source.text) === "wellness"),
+    )
   )
     answer +=
       language === "hi"
         ? "\n\nयह ऐतिहासिक सामग्री है। स्वास्थ्य संबंधी सलाह के लिए योग्य स्वास्थ्य पेशेवर से संपर्क करें।"
         : "\n\nThis passage describes a historical view. For personal health advice, consult a qualified healthcare professional.";
-  return { kind, answer, sources: [source] };
+  return { kind, answer, sources };
 }
