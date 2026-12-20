@@ -5,6 +5,11 @@ import { libraryPassageSchema } from "@atharv/contracts";
 import type { Embeddings, Passage, VectorIndex } from "./passages";
 
 export function semanticConfigured(env = process.env) {
+  const mode = env.RAG_SEARCH_MODE?.trim() || "auto";
+  if (mode === "lexical") return false;
+  if (mode === "semantic") return true;
+  if (mode !== "auto")
+    throw new Error("RAG_SEARCH_MODE must be lexical, semantic or auto");
   return Boolean(
     env.RAG_EMBEDDING_URL ||
     (env.AI_PROVIDER === "gemini" && env.GEMINI_EMBED_MODEL) ||
@@ -29,6 +34,8 @@ function serviceUrl(raw: string | undefined, name: string) {
 }
 
 export function semanticConfig(env = process.env) {
+  if (env.RAG_SEARCH_MODE?.trim() === "lexical")
+    throw new Error("Vector indexing is disabled in lexical search mode");
   const gemini = env.AI_PROVIDER === "gemini" && !!env.GEMINI_EMBED_MODEL;
   const endpoint = gemini
     ? "https://generativelanguage.googleapis.com/v1beta"

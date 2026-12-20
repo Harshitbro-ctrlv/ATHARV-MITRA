@@ -6,7 +6,24 @@ Serve web assets over HTTPS and reverse proxy /api/v1 to the server. Native buil
 
 Import the repository root and select Node.js 24. The configured build command creates Vercel Build Output API v3 artifacts under .vercel/output. The web UI and /api/v1 share an origin. Set MONGODB_URI to a production MongoDB connection and JWT_SECRET to a persistent random secret of at least 32 bytes. Set WEB_ORIGIN to the exact public HTTPS origin, especially when using a custom domain. Redeploy after changing settings. Verify /api/v1/health, then register and sign in to verify storage and session configuration.
 
-Use the server-side environment keys in .env.example for chat, embeddings, vector search, media and recovery email. CHAT_MODEL enables optional model-assisted responses. The media adapter uses OPENAI_API_KEY. Configure RESEND_API_KEY and a verified RESET_EMAIL_FROM for password recovery. Keep provider credentials out of VITE_ and EXPO_PUBLIC_ variables. Without approved editions the reader can sign in, but evidence requests abstain.
+For a setup without paid dependencies, open the Vercel project and go to **Settings → Environment Variables**. Select **Production**. Use an eligible Vercel Hobby project, a MongoDB Atlas Free cluster, and a Google AI Studio project with billing disabled. Check the current plan and model quotas for your region and use case.
+
+| Variable            | Value                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `MONGODB_URI`       | Atlas Free connection string with the application database name.                                           |
+| `JWT_SECRET`        | Existing private signing secret. Keep the same value across deploys.                                       |
+| `WEB_ORIGIN`        | `https://atharv-mitra.vercel.app` or your exact production origin.                                         |
+| `AI_PROVIDER`       | `gemini`                                                                                                   |
+| `GEMINI_API_KEY`    | Your Google AI Studio API key from the project with billing disabled.                                      |
+| `GEMINI_CHAT_MODEL` | The Gemini model already configured for your project. Verify that Google offers free quota for that model. |
+| `RAG_SEARCH_MODE`   | `lexical`                                                                                                  |
+| `MEDIA_PROVIDER`    | `gemini`                                                                                                   |
+
+Lexical search uses MongoDB's existing passage text index. Citations still use the original PDF page. No embedding or Qdrant credentials are needed in this mode. Keep Gemini media model variables only for features whose models have free quota. Email recovery is optional and requires a configured email provider. Use the platform's environment variable dashboard for secrets and redeploy after changes.
+
+For optional vector search, self-host the open-source Qdrant service on a machine you already operate. Set `RAG_SEARCH_MODE=semantic` and configure `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `GEMINI_EMBED_MODEL`, and `RAG_EMBEDDING_DIMENSIONS`. The worker and Vercel need the same index configuration. Vercel must have network access to the secured Qdrant endpoint. Gemini embeddings use `GEMINI_API_KEY` and are subject to model quotas.
+
+Use a reviewed, approved corpus manifest and import the approved PDF into the same MongoDB used by Vercel. See [Gemini setup](GEMINI_SETUP.md) for the manifest and media settings and [current Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) for model eligibility.
 
 Run the PDF worker on a machine with Poppler and access to the same database. See SETUP.md. To grant administrator privileges to an existing account, run pnpm --filter @atharv/server exec tsx src/auth/manage.ts grant-admin EMAIL in a trusted shell. After confirming a deletion request, substitute fulfill-deletion for grant-admin. Fulfillment requires a transaction-capable MongoDB deployment.
 

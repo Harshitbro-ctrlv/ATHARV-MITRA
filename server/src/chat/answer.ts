@@ -46,7 +46,7 @@ export async function answerQuestion(
   let searchPhrase: string | undefined;
   try {
     const planned = await selector?.planRetrieval?.(searchQuery, language);
-    if (planned && /^[\p{L}\p{M}\p{N} ,’'()\-]{3,200}$/u.test(planned) && safeEvidence(planned))
+    if (planned && /^[\p{L}\p{M}\p{N} ,’'()-]{3,200}$/u.test(planned) && safeEvidence(planned))
       searchPhrase = planned;
   } catch {
     // The original question can still be searched when planning is unavailable.

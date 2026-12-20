@@ -88,7 +88,7 @@ test("starter chat cites a named section when the approved corpus has no match",
     async (_url: string | URL | Request, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body));
       const { passages } = JSON.parse(request.contents[0].parts[0].text);
-      assert.equal(passages[0].id, answer.sources[0].id);
+      if (passages) assert.equal(passages[0].id, answer.sources[0].id);
       return Response.json({
         candidates: [
           {
@@ -96,11 +96,15 @@ test("starter chat cites a named section when the approved corpus has no match",
             content: {
               parts: [
                 {
-                  text: JSON.stringify({
-                    kind: "quote",
-                    id: passages[0].id,
-                    quote: passages[0].text,
-                  }),
+                  text: JSON.stringify(
+                    passages
+                      ? {
+                          kind: "quote",
+                          id: passages[0].id,
+                          quote: passages[0].text,
+                        }
+                      : { query: "Dinacharya" },
+                  ),
                 },
               ],
             },
@@ -122,7 +126,7 @@ test("starter chat cites a named section when the approved corpus has no match",
   );
   assert.equal(assisted.kind, "assisted");
   assert.deepEqual(assisted.sources, answer.sources);
-  assert.equal(provider.mock.callCount(), 1);
+  assert.equal(provider.mock.callCount(), 2);
 });
 
 test("Gemini selection stays on the configured host and validates JSON", async (t) => {

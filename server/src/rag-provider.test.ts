@@ -12,7 +12,12 @@ import {
   indexReadySources,
   searchEvidence,
 } from "./rag/evidence";
-import { HttpEmbeddings, QdrantIndex, semanticConfig } from "./rag/providers";
+import {
+  HttpEmbeddings,
+  QdrantIndex,
+  semanticConfig,
+  semanticConfigured,
+} from "./rag/providers";
 import { evaluate, scoreHumanReview } from "./rag/evaluate";
 import { configuredOcr } from "./rag/ocr";
 
@@ -40,6 +45,20 @@ const base = {
   QDRANT_URL: "http://127.0.0.1:6333",
   RAG_EMBEDDING_USD_PER_MILLION_TOKENS: "2",
 };
+test("lexical search mode keeps stale vector credentials inactive", () => {
+  const env = {
+    ...base,
+    AI_PROVIDER: "gemini",
+    GEMINI_EMBED_MODEL: "gemini-embedding-001",
+    RAG_SEARCH_MODE: "lexical",
+  };
+  assert.equal(semanticConfigured(env), false);
+  assert.throws(() => semanticConfig(env), /disabled in lexical search mode/);
+  assert.equal(semanticConfigured({ RAG_SEARCH_MODE: "semantic" }), true);
+  assert.equal(semanticConfigured(base), true);
+  assert.equal(semanticConfigured({}), false);
+});
+
 test("embedding adapter retries throttling, orders indexed results, validates shape and accounts usage", async (t) => {
   let calls = 0;
   const service = await listen(async (req, res) => {
@@ -242,6 +261,10 @@ test(
       1,
       "A pending atlas entry",
     )[0];
+    await passages.createIndex(
+      { text: "text" },
+      { default_language: "none", language_override: "stemmingLanguage" },
+    );
     await passages.insertMany(
       [...corpus, pending].map((p) => ({ ...p, _id: p.id })),
     );
@@ -257,6 +280,19 @@ test(
     const health = await evidenceHealth(db);
     assert.equal(health.mode, "semantic");
     assert.deepEqual(health.collection, { status: "green", points: 33 });
+    const previousMode = process.env.RAG_SEARCH_MODE;
+    process.env.RAG_SEARCH_MODE = "lexical";
+    try {
+      assert.deepEqual(await searchEvidence(db, "atlas"), [corpus[0]]);
+      assert.deepEqual(await evidenceHealth(db), {
+        mode: "lexical",
+        readyEditions: 1,
+      });
+    } finally {
+      if (previousMode === undefined) delete process.env.RAG_SEARCH_MODE;
+      else process.env.RAG_SEARCH_MODE = previousMode;
+    }
+
     await passages.updateOne(
       { _id: corpus[0].id },
       { $set: { text: "Changed without re-indexing" } },
@@ -266,7 +302,7 @@ test(
       { _id: edition.id },
       { $set: { contentHash: "replaced" } },
     );
-    assert.deepEqual(await searchEvidence(db, "shelf"), []);
+    assert.deepEqual(await searchEvidence(db, "नीला"), []);
     await sources.updateOne(
       { _id: edition.id },
       { $set: { status: "retired", contentHash: edition.contentHash } },
