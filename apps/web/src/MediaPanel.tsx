@@ -7,6 +7,7 @@ import {
   mediaStatusSchema,
   observationSchema,
   transcriptSchema,
+  type ChatResult,
   type MediaLanguage,
   type MediaStatus,
   type Observation,
@@ -263,9 +264,73 @@ function ImageTool({ token, language, status }: ToolProps) {
           <h4>Visual observations</h4>
           <p>{observation.observation}</p>
           <p>{observation.guidance}</p>
+          <ImageLibraryQuestion token={token} language={language} observation={observation.observation} />
         </div>
       )}
     </div>
+  );
+}
+
+function ImageLibraryQuestion({
+  token,
+  language,
+  observation,
+}: Pick<ToolProps, "token" | "language"> & { observation: string }) {
+  const [question, setQuestion] = useState("");
+  const [result, setResult] = useState<ChatResult>();
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const text = (
+    language === "hi"
+      ? "प्रश्न: " + question.trim() + "\nचित्र का वर्णन (संदर्भ): " + observation
+      : "Question: " + question.trim() + "\nImage observation (context): " + observation
+  );
+  async function ask() {
+    if (active.current || !question.trim() || text.length > 2000) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setPending(true);
+    setError("");
+    setResult(undefined);
+    try {
+      const response = await mediaRequest("/chat", token, controller.signal, { text, language });
+      const answer = chatResultSchema.parse((await response.json()).data);
+      if (!controller.signal.aborted) setResult(answer);
+    } catch (cause) {
+      if (!controller.signal.aborted)
+        setError(cause instanceof Error ? cause.message : "The library could not answer. Try again.");
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+  return (
+    <form onSubmit={(event) => { event.preventDefault(); void ask(); }}>
+      <label>
+        Question about the observation
+        <textarea rows={2} value={question} disabled={pending} onChange={(event) => setQuestion(event.target.value)} />
+      </label>
+      <p>The question and observation text will be sent to chat. Published passages provide the citations.</p>
+      {text.length > 2000 && <p role="status">Shorten the question to fit the 2,000-character limit.</p>}
+      <button type="submit" disabled={pending || !question.trim() || text.length > 2000}>
+        {pending ? "Searching the library…" : "Ask the library"}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {result && (
+        <div className="media-result">
+          <h4>Library response</h4>
+          <p>{result.answer}</p>
+          {result.sources.map((source) => (
+            <blockquote key={source.id}>
+              {source.text}
+              <cite>{source.title} · PDF page {source.page}</cite>
+            </blockquote>
+          ))}
+        </div>
+      )}
+    </form>
   );
 }
 

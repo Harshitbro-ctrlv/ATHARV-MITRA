@@ -116,13 +116,17 @@ export function VoiceInput({
     return () => {
       live.current = false;
       discard(current.current);
+      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
     };
   }, []);
   const capture = useMutation({
     mutationFn: async () => {
       if (recorder.isRecording) {
-        await recorder.stop();
-        await setAudioModeAsync({ allowsRecording: false });
+        try {
+          await recorder.stop();
+        } finally {
+          await setAudioModeAsync({ allowsRecording: false });
+        }
         if (!recorder.uri) throw new Error("The recording is unavailable.");
         const file = new File(recorder.uri);
         if (!live.current) {
@@ -137,15 +141,43 @@ export function VoiceInput({
         throw new Error(
           "Microphone permission is required to record a question.",
         );
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-      });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      if (recorder.uri) current.current = new File(recorder.uri);
+      if (!live.current) return;
+      let started = false;
+      try {
+        await setAudioModeAsync({
+          allowsRecording: true,
+          playsInSilentMode: true,
+        });
+        if (!live.current) return;
+        await recorder.prepareToRecordAsync();
+        if (!live.current) return;
+        recorder.record();
+        started = true;
+        if (recorder.uri) current.current = new File(recorder.uri);
+      } finally {
+        if (!started) await setAudioModeAsync({ allowsRecording: false });
+      }
     },
   });
+  const { mutate: toggleRecording, isPending: capturePending } = capture;
+  const autoStopped = useRef(false);
+  useEffect(() => {
+    if (!state.isRecording) autoStopped.current = false;
+    if (
+      state.isRecording &&
+      state.durationMillis >= 60000 &&
+      !capturePending &&
+      !autoStopped.current
+    ) {
+      autoStopped.current = true;
+      toggleRecording();
+    }
+  }, [
+    state.isRecording,
+    state.durationMillis,
+    capturePending,
+    toggleRecording,
+  ]);
   const send = useMutation({
     mutationFn: async () => {
       if (!clip) return;
@@ -179,8 +211,8 @@ export function VoiceInput({
     <Card>
       <Body>
         {t(
-          "Record a question, then send the clip to the speech provider for transcription. Review the text before asking.",
-          "प्रश्न रिकॉर्ड करें, फिर उसे लिखित रूप में पाने के लिए वाक् सेवा को भेजें। भेजने से पहले पाठ जाँचें।",
+          "Record up to one minute, then send the clip to the speech provider for transcription. Review the text before asking.",
+          "एक मिनट तक रिकॉर्ड करें, फिर उसे लिखित रूप में पाने के लिए वाक् सेवा को भेजें। भेजने से पहले पाठ जाँचें।",
         )}
       </Body>
       {!clip ? (
