@@ -10,13 +10,7 @@ export function semanticConfigured(env = process.env) {
   if (mode === "semantic") return true;
   if (mode !== "auto")
     throw new Error("RAG_SEARCH_MODE must be lexical, semantic or auto");
-  return Boolean(
-    env.RAG_EMBEDDING_URL ||
-    (env.AI_PROVIDER === "gemini" && env.GEMINI_EMBED_MODEL) ||
-    env.QDRANT_URL ||
-    env.RAG_EMBEDDING_MODEL ||
-    env.RAG_EMBEDDING_DIMENSIONS,
-  );
+  return Boolean(env.QDRANT_URL?.trim());
 }
 
 function serviceUrl(raw: string | undefined, name: string) {

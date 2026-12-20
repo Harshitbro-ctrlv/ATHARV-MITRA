@@ -19,7 +19,7 @@ For a setup without paid dependencies, open the Vercel project and go to **Setti
 | `RAG_SEARCH_MODE`   | `lexical`                                                                                                  |
 | `MEDIA_PROVIDER`    | `gemini`                                                                                                   |
 
-Lexical search uses MongoDB's existing passage text index. Citations still use the original PDF page. No embedding or Qdrant credentials are needed in this mode. Keep Gemini media model variables only for features whose models have free quota. Email recovery is optional and requires a configured email provider. Use the platform's environment variable dashboard for secrets and redeploy after changes.
+Lexical search uses MongoDB's existing passage text index. When `RAG_SEARCH_MODE` is unset, a deployment without a Qdrant URL also defaults to lexical search. Citations still use the original PDF page. No embedding or Qdrant credentials are needed in this mode. Keep Gemini media model variables only for features whose models have free quota. Email recovery is optional and requires a configured email provider. Use the platform's environment variable dashboard for secrets and redeploy after changes.
 
 For optional vector search, self-host the open-source Qdrant service on a machine you already operate. Set `RAG_SEARCH_MODE=semantic` and configure `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `GEMINI_EMBED_MODEL`, and `RAG_EMBEDDING_DIMENSIONS`. The worker and Vercel need the same index configuration. Vercel must have network access to the secured Qdrant endpoint. Gemini embeddings use `GEMINI_API_KEY` and are subject to model quotas.
 

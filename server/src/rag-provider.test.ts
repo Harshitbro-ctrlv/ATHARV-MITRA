@@ -57,6 +57,14 @@ test("lexical search mode keeps stale vector credentials inactive", () => {
   assert.equal(semanticConfigured({ RAG_SEARCH_MODE: "semantic" }), true);
   assert.equal(semanticConfigured(base), true);
   assert.equal(semanticConfigured({}), false);
+  assert.equal(
+    semanticConfigured({
+      AI_PROVIDER: "gemini",
+      GEMINI_EMBED_MODEL: "gemini-embedding-001",
+      RAG_EMBEDDING_DIMENSIONS: "768",
+    }),
+    false,
+  );
 });
 
 test("embedding adapter retries throttling, orders indexed results, validates shape and accounts usage", async (t) => {
