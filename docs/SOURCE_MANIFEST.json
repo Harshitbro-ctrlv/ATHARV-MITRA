@@ -373,6 +373,26 @@
         "excerpts": false,
         "redistribution": false
       }
+    },
+    {
+      "id": "tulsi-ram-2013-volumes-1-2",
+      "title": "Atharva-Veda, Volumes I–II (Dr. Tulsi Ram, 2013)",
+      "translator": "Dr. Tulsi Ram",
+      "year": 2013,
+      "language": "en",
+      "sha256": "29a994dd655f984927552c4a0c438e5c6ead1cb4272ce17d83b1a9f51b5b811f",
+      "pageCount": 2428,
+      "status": "approved-for-publication",
+      "license": "Permission confirmed by project owner for indexing, Gemini processing and excerpt publication",
+      "licenseEvidence": "Project owner confirmed the required permission for this 2013 PDF on 2026-12-20. The original rights notice is on PDF page 2. The permission document itself was not supplied.",
+      "approvedAt": "2026-12-20",
+      "verifiedBlankPages": [4],
+      "permissions": {
+        "indexing": true,
+        "thirdParty": true,
+        "excerpts": true,
+        "redistribution": false
+      }
     }
   ]
 }

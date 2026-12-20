@@ -27,6 +27,7 @@ export async function importSource(
   source: Omit<Edition, "contentHash">,
   rights: string,
   expectedHash?: string,
+  verifiedBlankPages: number[] = [],
 ) {
   if (
     !rights.trim() ||
@@ -50,6 +51,55 @@ export async function importSource(
   const expiresAt = () => new Date(Date.now() + 180_000);
   let claimed = false;
   let existing: Source | null = null;
+  const blankPages = new Set(verifiedBlankPages);
+  let batch: {
+    page: number;
+    passages: Passage[];
+    status: "extracted" | "ocr-review";
+    ocrConfidence?: number | null;
+  }[] = [];
+  let lastCheckpoint = Date.now();
+  async function flush() {
+    if (!batch.length) return;
+    const renewed = await sources.updateOne(owner, {
+      $set: { "lease.expiresAt": expiresAt() },
+    });
+    if (!renewed.matchedCount) throw new Error("Edition import lease was lost");
+    const writes = batch.flatMap((part) =>
+      part.passages.map((p, ordinal) => ({
+        updateOne: {
+          filter: { _id: p.id },
+          update: { $setOnInsert: { ...p, ordinal } },
+          upsert: true,
+        },
+      })),
+    );
+    if (writes.length) await passages.bulkWrite(writes);
+    const review = batch
+      .filter(
+        (part) =>
+          (part.status === "ocr-review" || !part.passages.length) &&
+          !(blankPages.has(part.page) && !part.passages.length),
+      )
+      .map((part) => part.page);
+    const scores = Object.fromEntries(
+      batch.flatMap((part) =>
+        part.ocrConfidence === undefined
+          ? []
+          : [["ocrConfidence." + part.page, part.ocrConfidence]],
+      ),
+    );
+    const checkpoint = await sources.updateOne(owner, {
+      $set: { processedPages: batch[batch.length - 1].page, ...scores },
+      ...(review.length
+        ? { $addToSet: { reviewPages: { $each: review } } }
+        : {}),
+    });
+    if (!checkpoint.matchedCount)
+      throw new Error("Edition import lease was lost");
+    batch = [];
+    lastCheckpoint = Date.now();
+  }
   try {
     for await (const part of extractPdf(
       file,
@@ -57,6 +107,16 @@ export async function importSource(
       undefined,
       expectedHash,
       async (edition, pages) => {
+        if (
+          verifiedBlankPages.some(
+            (page) =>
+              !expectedHash ||
+              !Number.isInteger(page) ||
+              page < 1 ||
+              page > pages,
+          )
+        )
+          throw new Error("Invalid verified blank PDF page");
         const identity = {
           _id: source.id,
           contentHash: edition.contentHash,
@@ -107,35 +167,11 @@ export async function importSource(
         return (job.processedPages ?? 0) + 1;
       },
     )) {
-      const renewed = await sources.updateOne(owner, {
-        $set: { "lease.expiresAt": expiresAt() },
-      });
-      if (!renewed.matchedCount)
-        throw new Error("Edition import lease was lost");
-      if (part.passages.length) {
-        await passages.bulkWrite(
-          part.passages.map((p, ordinal) => ({
-            updateOne: {
-              filter: { _id: p.id },
-              update: { $setOnInsert: { ...p, ordinal } },
-              upsert: true,
-            },
-          })),
-        );
-      }
-      const needsReview = part.status === "ocr-review" || !part.passages.length;
-      const checkpoint = await sources.updateOne(owner, {
-        $set: {
-          processedPages: part.page,
-          ...(part.ocrConfidence !== undefined
-            ? { ["ocrConfidence." + part.page]: part.ocrConfidence }
-            : {}),
-        },
-        ...(needsReview ? { $addToSet: { reviewPages: part.page } } : {}),
-      });
-      if (!checkpoint.matchedCount)
-        throw new Error("Edition import lease was lost");
+      batch.push(part);
+      if (batch.length >= 16 || Date.now() - lastCheckpoint >= 60000)
+        await flush();
     }
+    await flush();
     if (existing) return existing;
     return await sources.findOneAndUpdate(
       { ...owner, $expr: { $eq: ["$processedPages", "$pages"] } },

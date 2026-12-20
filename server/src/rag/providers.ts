@@ -10,7 +10,9 @@ export function semanticConfigured(env = process.env) {
   if (mode === "semantic") return true;
   if (mode !== "auto")
     throw new Error("RAG_SEARCH_MODE must be lexical, semantic or auto");
-  return Boolean(env.QDRANT_URL?.trim());
+  return Boolean(
+    env.QDRANT_URL?.trim() || env.RAG_VECTOR_BACKEND === "mongodb",
+  );
 }
 
 function serviceUrl(raw: string | undefined, name: string) {
@@ -34,7 +36,14 @@ export function semanticConfig(env = process.env) {
   const endpoint = gemini
     ? "https://generativelanguage.googleapis.com/v1beta"
     : serviceUrl(env.RAG_EMBEDDING_URL, "RAG_EMBEDDING_URL");
-  const qdrant = serviceUrl(env.QDRANT_URL, "QDRANT_URL");
+  const backend = z
+    .enum(["mongodb", "qdrant"])
+    .parse(
+      env.RAG_VECTOR_BACKEND?.trim() ||
+        (env.QDRANT_URL?.trim() ? "qdrant" : "mongodb"),
+    );
+  const qdrant =
+    backend === "qdrant" ? serviceUrl(env.QDRANT_URL, "QDRANT_URL") : null;
   const model = gemini
     ? z
         .string()
@@ -52,7 +61,11 @@ export function semanticConfig(env = process.env) {
   const collection = z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,120}$/)
-    .parse(env.QDRANT_COLLECTION || "atharv_passages");
+    .parse(
+      backend === "mongodb"
+        ? env.MONGODB_VECTOR_COLLECTION || "atharv_vectors"
+        : env.QDRANT_COLLECTION || "atharv_passages",
+    );
   const threshold = z.coerce
     .number()
     .min(-1)
@@ -64,8 +77,12 @@ export function semanticConfig(env = process.env) {
         .nonnegative()
         .parse(env.RAG_EMBEDDING_USD_PER_MILLION_TOKENS)
     : null;
-  const profile = digest([1, endpoint, model, dimensions, qdrant, collection]);
+  const profile =
+    backend === "qdrant"
+      ? digest([1, endpoint, model, dimensions, qdrant, collection])
+      : digest([1, endpoint, model, dimensions, backend, collection]);
   return {
+    backend,
     endpoint,
     gemini,
     model,
@@ -79,9 +96,9 @@ export function semanticConfig(env = process.env) {
     qdrantKey: env.QDRANT_API_KEY,
   };
 }
-type Config = ReturnType<typeof semanticConfig>;
+export type Config = ReturnType<typeof semanticConfig>;
 
-function digest(parts: unknown[]) {
+export function digest(parts: unknown[]) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
@@ -214,7 +231,7 @@ export class HttpEmbeddings implements Embeddings {
   }
 }
 
-type SourceRevision = { _id: string; contentHash: string };
+export type SourceRevision = { _id: string; contentHash: string };
 
 export class QdrantIndex implements VectorIndex {
   private revisions: Map<string, string>;
@@ -222,6 +239,7 @@ export class QdrantIndex implements VectorIndex {
     private config: Config,
     sources: SourceRevision[],
   ) {
+    if (!config.qdrant) throw new Error("Qdrant backend is not configured");
     this.revisions = new Map(
       sources.map((s) => [
         s._id,

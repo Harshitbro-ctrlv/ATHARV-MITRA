@@ -14,7 +14,7 @@ import {
   importSource,
   ImportInProgress,
 } from "../library/store";
-import { publicationHash } from "../library/governance";
+import { publicationApproval } from "../library/governance";
 import { indexReadySources, deleteEditionVectors } from "../rag/evidence";
 import { semanticConfigured } from "../rag/providers";
 
@@ -296,8 +296,8 @@ export function adminRoutes(connection: Database) {
       const db = connection.client.db();
       let result;
       try {
-        const hash = await publicationHash(id, { title, language });
-        if (!hash)
+        const approval = await publicationApproval(id, { title, language });
+        if (!approval?.sha256)
           return fail(
             res,
             422,
@@ -309,7 +309,8 @@ export function adminRoutes(connection: Database) {
           file,
           { id, title, language },
           rights,
-          hash,
+          approval.sha256,
+          approval.verifiedBlankPages,
         );
       } catch (error) {
         if (error instanceof ImportInProgress)
@@ -511,7 +512,7 @@ export function adminRoutes(connection: Database) {
       return fail(res, 404, "NOT_FOUND", "Edition not found");
     await db.collection("libraryPassages").deleteMany({ editionId: id });
     try {
-      await deleteEditionVectors(id);
+      await deleteEditionVectors(db, id);
     } catch {
       return fail(
         res,

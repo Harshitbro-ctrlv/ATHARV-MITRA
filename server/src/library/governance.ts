@@ -22,6 +22,7 @@ const manifestSchema = z.object({
       license: z.string().trim().min(1).optional(),
       licenseEvidence: z.string().trim().min(1).optional(),
       approvedAt: z.iso.date().optional(),
+      verifiedBlankPages: z.array(z.number().int().min(1).max(5000)).optional(),
       permissions: z.object({
         indexing: z.boolean(),
         thirdParty: z.boolean(),
@@ -32,7 +33,7 @@ const manifestSchema = z.object({
   ),
 });
 
-export async function publicationHash(
+export async function publicationApproval(
   id: string,
   edition?: { title: string; language: string },
   path = process.env.CORPUS_MANIFEST_PATH,
@@ -60,5 +61,13 @@ export async function publicationHash(
     source.permissions.thirdParty &&
     source.permissions.excerpts
   )
-    return source.sha256;
+    return source.sha256 ? source : undefined;
+}
+
+export async function publicationHash(
+  id: string,
+  edition?: { title: string; language: string },
+  path = process.env.CORPUS_MANIFEST_PATH,
+) {
+  return (await publicationApproval(id, edition, path))?.sha256;
 }

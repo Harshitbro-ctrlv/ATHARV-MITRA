@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { createServer, type RequestListener } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { MongoClient } from "mongodb";
+import { MongoClient, type Db } from "mongodb";
+import { MongoVectorIndex } from "./rag/mongo-vector";
 import { chunkPage } from "./rag/passages";
 import {
   evidenceHealth,
@@ -65,6 +66,115 @@ test("lexical search mode keeps stale vector credentials inactive", () => {
     }),
     false,
   );
+});
+
+test("MongoDB vectors use the Atlas index, revision filter and cosine threshold without Qdrant", async () => {
+  const config = semanticConfig({
+    AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "fixture",
+    GEMINI_EMBED_MODEL: "gemini-embedding-001",
+    RAG_SEARCH_MODE: "semantic",
+    RAG_VECTOR_BACKEND: "mongodb",
+    RAG_EMBEDDING_DIMENSIONS: "2",
+  });
+  assert.equal(config.backend, "mongodb");
+  assert.equal(config.qdrant, null);
+  const edition = {
+    id: "approved",
+    contentHash: "v1",
+    title: "Fixture",
+    language: "en",
+  };
+  const [passage] = chunkPage(
+    edition,
+    1,
+    "An original fixture passage about water.",
+  );
+  type StoredPoint = {
+    _id: string;
+    revision: string;
+    fingerprint: string;
+    passage: typeof passage;
+  };
+  const stored = new Map<string, StoredPoint>();
+  let definition: unknown;
+  const collection = {
+    createIndex: async () => "fixture",
+    listSearchIndexes: () => ({
+      toArray: async () =>
+        definition
+          ? [{ latestDefinition: definition, status: "READY", queryable: true }]
+          : [],
+    }),
+    createSearchIndex: async (options: {
+      type: string;
+      definition: unknown;
+    }) => {
+      assert.equal(options.type, "vectorSearch");
+      definition = options.definition;
+    },
+    find: () => ({ toArray: async () => [...stored.values()] }),
+    bulkWrite: async (
+      operations: { replaceOne: { replacement: StoredPoint } }[],
+    ) => {
+      for (const {
+        replaceOne: { replacement },
+      } of operations)
+        stored.set(replacement._id, replacement);
+    },
+    countDocuments: async () => stored.size,
+    aggregate: (
+      pipeline: {
+        $vectorSearch?: {
+          index: string;
+          queryVector: number[];
+          filter: { revision: { $in: string[] } };
+        };
+      }[],
+    ) => ({
+      toArray: async () => {
+        const stage = pipeline[0].$vectorSearch;
+        assert.ok(stage);
+        assert.equal(stage.index, "passage_vectors");
+        assert.deepEqual(stage.queryVector, [1, 0]);
+        const rows = [...stored.values()];
+        assert.deepEqual(
+          stage.filter.revision.$in,
+          rows.map((row) => row.revision),
+        );
+        return [
+          ...rows.map((row) => ({ ...row, score: 0.9 })),
+          { ...rows[0], revision: "retired-revision", score: 1 },
+        ];
+      },
+    }),
+    deleteMany: async (filter: { editionId: string }) => {
+      assert.equal(filter.editionId, edition.id);
+      stored.clear();
+    },
+  };
+  const db = {
+    collection: (name: string) => {
+      assert.equal(name, "atharv_vectors");
+      return collection;
+    },
+  } as unknown as Db;
+  const index = new MongoVectorIndex(db, config, [
+    { _id: edition.id, contentHash: edition.contentHash },
+  ]);
+  await index.prepare();
+  assert.deepEqual(await index.missing([passage]), [passage]);
+  await index.upsert([{ passage, vector: [1, 0] }]);
+  assert.deepEqual(await index.missing([passage]), []);
+  assert.deepEqual(await index.info(), {
+    status: "READY",
+    queryable: true,
+    points: 1,
+  });
+  const hits = await index.search([1, 0], [edition.id], 5);
+  assert.deepEqual(hits, [{ passage, score: 0.8 }]);
+  await index.deleteEdition(edition.id);
+  assert.equal((await index.info())?.points, 0);
 });
 
 test("embedding adapter retries throttling, orders indexed results, validates shape and accounts usage", async (t) => {
@@ -316,7 +426,7 @@ test(
       { $set: { status: "retired", contentHash: edition.contentHash } },
     );
     assert.deepEqual(await searchEvidence(db, "shelf"), []);
-    await deleteEditionVectors(edition.id);
+    await deleteEditionVectors(db, edition.id);
     assert.equal(
       (await new QdrantIndex(semanticConfig(), []).info())?.points,
       0,

@@ -1,13 +1,13 @@
 import { openDatabase } from "../auth/database";
 import { importSource } from "./store";
-import { publicationHash } from "./governance";
+import { publicationApproval } from "./governance";
 const [file, id, title, language, rights] = process.argv.slice(2);
 if (!file || !id || !title || !language || !rights || !process.env.MONGODB_URI)
   throw new Error(
     "Set MONGODB_URI and supply PDF, immutable edition ID, title, language and reuse basis",
   );
-const hash = await publicationHash(id, { title, language });
-if (!hash)
+const approval = await publicationApproval(id, { title, language });
+if (!approval?.sha256)
   throw new Error("This edition has no matching corpus publication approval");
 const db = await openDatabase(process.env.MONGODB_URI);
 try {
@@ -18,7 +18,8 @@ try {
         file,
         { id, title, language },
         rights,
-        hash,
+        approval.sha256,
+        approval.verifiedBlankPages,
       ),
     ),
   );

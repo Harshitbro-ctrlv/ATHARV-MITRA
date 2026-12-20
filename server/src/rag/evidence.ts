@@ -4,13 +4,22 @@ import { approvedSource as eligible, searchLibrary } from "../library/store";
 import { publicationHash } from "../library/governance";
 import { safeEvidence, type Language } from "../chat/safety";
 import { searchStarterNotes } from "../library/starter-notes";
+import { MongoVectorIndex } from "./mongo-vector";
 import { indexPassages, retrieve, type Passage } from "./passages";
 import {
   HttpEmbeddings,
   QdrantIndex,
   semanticConfig,
   semanticConfigured,
+  type Config,
+  type SourceRevision,
 } from "./providers";
+
+function vectorIndex(db: Db, config: Config, sources: SourceRevision[]) {
+  return config.backend === "mongodb"
+    ? new MongoVectorIndex(db, config, sources)
+    : new QdrantIndex(config, sources);
+}
 
 interface IndexedEdition {
   _id: string;
@@ -54,7 +63,7 @@ export async function indexReadySources(db: Db, editionId?: string) {
         (await publicationHash(source._id)) !== source.contentHash
       )
         continue;
-      const index = new QdrantIndex(config, [source]);
+      const index = vectorIndex(db, config, [source]);
       if (!prepared) {
         await index.prepare();
         await passages.createIndex({ editionId: 1, _id: 1 });
@@ -122,9 +131,16 @@ export async function indexReadySources(db: Db, editionId?: string) {
   return { editions, indexed, reused, ...embeddings.usage() };
 }
 
-export async function deleteEditionVectors(editionId: string) {
-  if (semanticConfigured())
-    await new QdrantIndex(semanticConfig(), []).deleteEdition(editionId);
+export async function deleteEditionVectors(db: Db, editionId: string) {
+  // MongoDB vectors are private copies of passages, so remove them even in lexical mode.
+  await db
+    .collection(process.env.MONGODB_VECTOR_COLLECTION || "atharv_vectors")
+    .deleteMany({ editionId });
+  if (semanticConfigured()) {
+    const config = semanticConfig();
+    if (config.backend === "qdrant")
+      await new QdrantIndex(config, []).deleteEdition(editionId);
+  }
 }
 
 const questionWords = new Set(
@@ -214,7 +230,7 @@ export async function searchEvidence(
     q,
     sources.map((s) => s._id),
     new HttpEmbeddings(config),
-    new QdrantIndex(config, sources),
+    vectorIndex(db, config, sources),
     config.threshold,
   );
   if (!hits.length) return lexical.length ? lexical.slice(0, 5) : fallback();
@@ -278,12 +294,13 @@ export async function evidenceHealth(db: Db) {
   const config = semanticConfig();
   const embeddings = new HttpEmbeddings(config);
   const [collection, publishedEditions] = await Promise.all([
-    new QdrantIndex(config, []).info(),
+    vectorIndex(db, config, []).info(),
     sources.countDocuments(published(config.profile)),
     embeddings.embed(["health check"]),
   ]);
   return {
     mode: "semantic",
+    backend: config.backend,
     model: config.model,
     dimensions: config.dimensions,
     collection,

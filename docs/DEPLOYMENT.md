@@ -6,6 +6,8 @@ Serve web assets over HTTPS and reverse proxy /api/v1 to the server. Native buil
 
 Import the repository root and select Node.js 24. The configured build command creates Vercel Build Output API v3 artifacts under .vercel/output. The web UI and /api/v1 share an origin. Set MONGODB_URI to a production MongoDB connection and JWT_SECRET to a persistent random secret of at least 32 bytes. Set WEB_ORIGIN to the exact public HTTPS origin, especially when using a custom domain. Redeploy after changing settings. Verify /api/v1/health, then register and sign in to verify storage and session configuration.
 
+Local development and Vercel each use their own server credentials. Keep the production JWT secret stable so existing sign-ins remain valid. The local JWT secret can be different. Each Gemini API key may belong to a separate Google project and is subject to that project's quotas. For shared corpus retrieval, both environments must use the intended MongoDB database and matching source approval and search settings. Keep the local `.env` ignored by Git.
+
 For a setup without paid dependencies, open the Vercel project and go to **Settings → Environment Variables**. Select **Production**. Use an eligible Vercel Hobby project, a MongoDB Atlas Free cluster, and a Google AI Studio project with billing disabled. Check the current plan and model quotas for your region and use case.
 
 | Variable            | Value                                                                                                      |
@@ -21,7 +23,19 @@ For a setup without paid dependencies, open the Vercel project and go to **Setti
 
 Lexical search uses MongoDB's existing passage text index. When `RAG_SEARCH_MODE` is unset, a deployment without a Qdrant URL also defaults to lexical search. Citations still use the original PDF page. No embedding or Qdrant credentials are needed in this mode. Keep Gemini media model variables only for features whose models have free quota. Email recovery is optional and requires a configured email provider. Use the platform's environment variable dashboard for secrets and redeploy after changes.
 
-For optional vector search, self-host the open-source Qdrant service on a machine you already operate. Set `RAG_SEARCH_MODE=semantic` and configure `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `GEMINI_EMBED_MODEL`, and `RAG_EMBEDDING_DIMENSIONS`. The worker and Vercel need the same index configuration. Vercel must have network access to the secured Qdrant endpoint. Gemini embeddings use `GEMINI_API_KEY` and are subject to model quotas.
+For optional vector search on the existing MongoDB Atlas Free cluster, set:
+
+```env
+RAG_SEARCH_MODE=semantic
+RAG_VECTOR_BACKEND=mongodb
+MONGODB_VECTOR_COLLECTION=atharv_vectors
+GEMINI_EMBED_MODEL=gemini-embedding-001
+RAG_EMBEDDING_DIMENSIONS=768
+```
+
+Use the same configuration for the local indexing worker and Vercel. The worker creates a vector search index on the dedicated collection and stores approved passage vectors. The MongoDB account must be permitted to create search indexes. Atlas builds and updates the search index asynchronously; check its `queryable` status in the RAG health report before testing. Atlas Free supports three search indexes and 512 MB of database storage, so start with a small approved corpus. [Atlas Free cluster limits](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) · [Vector index limits](https://www.mongodb.com/docs/vector-search/indexes/vector-search-type/)
+
+Run `pnpm --filter @atharv/server exec tsx --env-file=../.env src/rag/manage.ts index` after approved PDFs have been imported. Then run the same command with `health` instead of `index` to check the backend, embedding probe, stored vector count and published editions. If migrating from Qdrant, reindex the approved editions with the new configuration. An optional Qdrant deployment can still use `RAG_VECTOR_BACKEND=qdrant` with `QDRANT_URL`, `QDRANT_API_KEY`, and `QDRANT_COLLECTION`. Gemini embeddings use `GEMINI_API_KEY` and are subject to model quotas.
 
 Use a reviewed, approved corpus manifest and import the approved PDF into the same MongoDB used by Vercel. See [Gemini setup](GEMINI_SETUP.md) for the manifest and media settings and [current Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) for model eligibility.
 

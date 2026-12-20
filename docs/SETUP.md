@@ -12,7 +12,7 @@ This instance is loopback-only and disposable. Configure authenticated storage f
     export JWT_SECRET="$(openssl rand -hex 32)"
     pnpm dev:api
 
-Keep the same signing secret across restarts for persistent sessions. Without the database configuration the API serves liveness and returns HTTP 503 for account operations. The web dev server proxies /api to port 4100. In a second terminal run pnpm dev:web and use http://localhost:5173. Set WEB_ORIGIN if that origin changes. Environment examples are references; export values into the process before launch.
+The local API loads the ignored root `.env` automatically when started with `pnpm dev:api`. Explicit process environment variables take precedence. Keep the local signing secret stable across restarts. Vercel uses its own production environment variables and may have a different JWT secret and Gemini API key. Sign in against the API used by the client. Without the database configuration the API serves liveness and returns HTTP 503 for account operations. The web dev server proxies /api to port 4100. In a second terminal run pnpm dev:web and use http://localhost:5173. Set WEB_ORIGIN if that origin changes.
 
 From a third terminal run EXPO_PUBLIC_API_URL=http://YOUR_LAN_IP:4100/api/v1 pnpm dev:mobile with a reachable local development API. Open on a compatible Expo SDK 54 client. Use HTTPS outside a trusted development network. Android emulator host networking normally uses 10.0.2.2. Native account sessions use Expo SecureStore. Use the reader dashboard to exercise library, chat, media and settings with the same backend.
 
