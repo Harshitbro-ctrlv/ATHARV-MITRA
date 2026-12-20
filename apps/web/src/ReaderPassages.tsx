@@ -111,7 +111,17 @@ export function Passage({
       >
         View passage
       </button>
-      {!passage.section && (
+      {passage.webUrl && (
+        <a
+          className="rd-text-button"
+          href={passage.webUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open online source ↗
+        </a>
+      )}
+      {!passage.section && !passage.webUrl && (
         <button
           className="rd-text-button"
           type="button"
@@ -141,6 +151,26 @@ export function Passage({
           {location} · {passage.language}
         </p>
         <blockquote lang={passage.language}>{passage.text}</blockquote>
+        {passage.webUrl && (
+          <p>
+            <a href={passage.webUrl} target="_blank" rel="noopener noreferrer">
+              Open original source ↗
+            </a>
+            {passage.sourceLicense === "CC BY-SA 4.0" && (
+              <>
+                {" "}
+                ·{" "}
+                <a
+                  href="https://creativecommons.org/licenses/by-sa/4.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  CC BY-SA 4.0
+                </a>
+              </>
+            )}
+          </p>
+        )}
         <button
           className="rd-outline"
           type="button"

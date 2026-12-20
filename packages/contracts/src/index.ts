@@ -145,6 +145,31 @@ export const libraryPassageSchema = z.object({
   text: z.string(),
   page: z.number().int().positive(),
   section: z.string().optional(),
+  webUrl: z
+    .url()
+    .refine((value) => {
+      try {
+        const url = new URL(value);
+        return (
+          url.protocol === "https:" &&
+          !url.username &&
+          !url.password &&
+          !url.port &&
+          [
+            "medlineplus.gov",
+            "en.wikipedia.org",
+            "hi.wikipedia.org",
+            "www.who.int",
+            "neiah.ayush.gov.in",
+            "www.nccih.nih.gov",
+          ].includes(url.hostname)
+        );
+      } catch {
+        return false;
+      }
+    })
+    .optional(),
+  sourceLicense: z.enum(["public-domain", "CC BY-SA 4.0"]).optional(),
 });
 export type LibraryPassage = z.infer<typeof libraryPassageSchema>;
 export function searchPassages(base: string, q: string, token: string) {

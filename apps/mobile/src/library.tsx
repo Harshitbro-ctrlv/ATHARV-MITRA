@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -82,7 +82,7 @@ export function Passage({ passage }: { passage: LibraryPassage }) {
             · {passage.language}
           </Text>
         </View>
-        {!passage.section && (
+        {!passage.section && !passage.webUrl && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
@@ -113,6 +113,30 @@ export function Passage({ passage }: { passage: LibraryPassage }) {
       </View>
 
       <Body size={14.5}>{passage.text}</Body>
+      {passage.webUrl && (
+        <Text
+          accessibilityRole="link"
+          style={{ color: colors.accent, fontWeight: "600" }}
+          onPress={() =>
+            void Linking.openURL(passage.webUrl!).catch(() => undefined)
+          }
+        >
+          {t("Open online source", "ऑनलाइन स्रोत खोलें")} ↗
+        </Text>
+      )}
+      {passage.sourceLicense === "CC BY-SA 4.0" && (
+        <Text
+          accessibilityRole="link"
+          style={{ color: colors.accent }}
+          onPress={() =>
+            void Linking.openURL(
+              "https://creativecommons.org/licenses/by-sa/4.0/",
+            ).catch(() => undefined)
+          }
+        >
+          CC BY-SA 4.0
+        </Text>
+      )}
       {!passage.section && (
         <ErrorText error={toggle.error || bookmarks.error} />
       )}

@@ -14,6 +14,7 @@ import { fail } from "../auth/routes";
 import { searchEvidence } from "../rag/evidence";
 import { answerQuestion } from "./answer";
 import { configuredSelector } from "./provider";
+import { searchWebEvidence } from "./web-research";
 
 interface StoredTurn extends Omit<ChatTurn, "rating"> {
   createdAt: Date;
@@ -85,6 +86,7 @@ export function chatRoutes(db: Database) {
       (query, phrase) => searchEvidence(database, query, language, phrase),
       selector,
       previous,
+      searchWebEvidence,
     );
     const now = new Date();
     const turn: StoredTurn = {
@@ -272,6 +274,7 @@ export function chatRoutes(db: Database) {
           searchEvidence(database, query, original.language, phrase),
         selector,
         item.turns[index - 1]?.text,
+        searchWebEvidence,
       );
       const now = new Date();
       const turn: StoredTurn = {

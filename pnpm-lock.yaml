@@ -139,6 +139,9 @@ importers:
       '@atharv/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
+      '@xmldom/xmldom':
+        specifier: 0.9.12
+        version: 0.9.12
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3

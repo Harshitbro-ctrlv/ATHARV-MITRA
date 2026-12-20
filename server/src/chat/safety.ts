@@ -38,6 +38,12 @@ export function classifyRequest(text: string): Risk {
   return "knowledge";
 }
 
+export function needsIndividualPlanReview(text: string) {
+  return /\b(?:pregnan\w*|breastfeed\w*|eating disorder|anorexi\w*|bulimi\w*|underweight|starv\w*|crash diet|extreme fast\w*|injur\w*|recent surgery|allerg(?:y|ies|ic)|child|teen|minor|(?:[1-9]|1[0-7])[\s-]*(?:years? old|year[- ]old|yo)|(?:age[d]?|i am|i'm)\s+(?:[1-9]|1[0-7])|(?:lose|drop)\s+\d+\s*(?:kg|pounds?|lbs?)\s+in\s+(?:a day|\d+ days?|a week))\b|गर्भवती|स्तनपान|बच्चे|किशोर|चोट|भूखा रह/u.test(
+    text.toLowerCase(),
+  );
+}
+
 export function safetyReply(kind: SafetyKind, language: Language): string {
   const messages = {
     emergency: {
