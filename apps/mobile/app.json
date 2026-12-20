@@ -21,7 +21,10 @@
         { "microphonePermission": "Record a question for transcription." }
       ]
     ],
-    "android": { "package": "com.atharvmitra.app", "softwareKeyboardLayoutMode": "resize" },
+    "android": {
+      "package": "com.atharvmitra.app",
+      "softwareKeyboardLayoutMode": "resize"
+    },
     "platforms": ["android", "ios"]
   }
 }

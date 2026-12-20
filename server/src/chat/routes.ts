@@ -170,12 +170,10 @@ export function chatRoutes(db: Database) {
         updatedAt: now,
       };
       await conversations.insertOne(item);
-      return res
-        .status(201)
-        .json({
-          success: true,
-          data: { id: item._id.toHexString(), title: item.title },
-        });
+      return res.status(201).json({
+        success: true,
+        data: { id: item._id.toHexString(), title: item.title },
+      });
     },
   );
   routes.get("/conversations", async (req, res) => {
@@ -403,12 +401,10 @@ export function chatRoutes(db: Database) {
         "CONVERSATION_CHANGED",
         "The conversation changed. Try again.",
       );
-    return res
-      .status(201)
-      .json({
-        success: true,
-        data: { token: share.token, expiresAt: share.expiresAt.toISOString() },
-      });
+    return res.status(201).json({
+      success: true,
+      data: { token: share.token, expiresAt: share.expiresAt.toISOString() },
+    });
   });
   routes.delete("/conversations/:id/share", async (_req, res) => {
     const saved = await conversations.updateOne(res.locals.conversation, {

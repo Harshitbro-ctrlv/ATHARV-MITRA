@@ -46,7 +46,11 @@ export async function answerQuestion(
   let searchPhrase: string | undefined;
   try {
     const planned = await selector?.planRetrieval?.(searchQuery, language);
-    if (planned && /^[\p{L}\p{M}\p{N} ,’'()-]{3,200}$/u.test(planned) && safeEvidence(planned))
+    if (
+      planned &&
+      /^[\p{L}\p{M}\p{N} ,’'()-]{3,200}$/u.test(planned) &&
+      safeEvidence(planned)
+    )
       searchPhrase = planned;
   } catch {
     // The original question can still be searched when planning is unavailable.
@@ -60,7 +64,9 @@ export async function answerQuestion(
     sources: [],
   };
   if (!passages.length) return abstention;
-  let evidence = [{ source: passages[0], quote: passages[0].text.slice(0, 650).trimEnd() }];
+  let evidence = [
+    { source: passages[0], quote: passages[0].text.slice(0, 650).trimEnd() },
+  ];
   let kind: Answer["kind"] = "extractive";
   let explanation: string | undefined;
   if (selector) {
@@ -77,7 +83,8 @@ export async function answerQuestion(
       if (new Set(citations.map(({ id }) => id)).size !== citations.length)
         return abstention;
       resolveCitations(passages, citations);
-      if (citations.some(({ quote }) => !safeEvidence(quote))) return abstention;
+      if (citations.some(({ quote }) => !safeEvidence(quote)))
+        return abstention;
       evidence = citations.map(({ id, quote }) => ({
         source: passages.find((p) => p.id === id)!,
         quote,
@@ -92,14 +99,17 @@ export async function answerQuestion(
     try {
       if (
         !safeEvidence(explanation) ||
-        /[\p{N}[\]<>#\n]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+[ivxlcdm]+\b/iu.test(explanation) ||
+        /[\p{N}[\]<>#\n]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+[ivxlcdm]+\b/iu.test(
+          explanation,
+        ) ||
         !(await selector?.verifyExplanation?.(
           searchQuery,
           language,
           evidence.map(({ quote }) => quote).join("\n\n"),
           explanation,
         ))
-      ) explanation = undefined;
+      )
+        explanation = undefined;
     } catch {
       explanation = undefined;
     }
@@ -118,9 +128,10 @@ export async function answerQuestion(
     answer = `${label}\n${explanation}\n\n${answer}`;
   }
   if (
-    sources.some((source) =>
-      !source.section &&
-      (risk === "wellness" || classifyRequest(source.text) === "wellness"),
+    sources.some(
+      (source) =>
+        !source.section &&
+        (risk === "wellness" || classifyRequest(source.text) === "wellness"),
     )
   )
     answer +=
