@@ -6,6 +6,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { MongoClient, type Db } from "mongodb";
 import { MongoVectorIndex } from "./rag/mongo-vector";
+import { answerQuestion } from "./chat/answer";
 import { chunkPage } from "./rag/passages";
 import {
   evidenceHealth,
@@ -15,6 +16,7 @@ import {
 } from "./rag/evidence";
 import {
   HttpEmbeddings,
+  ProviderRateLimitError,
   QdrantIndex,
   semanticConfig,
   semanticConfigured,
@@ -66,6 +68,66 @@ test("lexical search mode keeps stale vector credentials inactive", () => {
     }),
     false,
   );
+});
+
+test("chat planning searches the topic instead of page footers and ranks shared evidence first", async (t) => {
+  const previousMode = process.env.RAG_SEARCH_MODE;
+  const previousProvider = process.env.AI_PROVIDER;
+  process.env.RAG_SEARCH_MODE = "lexical";
+  process.env.AI_PROVIDER = "openai";
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.RAG_SEARCH_MODE;
+    else process.env.RAG_SEARCH_MODE = previousMode;
+    if (previousProvider === undefined) delete process.env.AI_PROVIDER;
+    else process.env.AI_PROVIDER = previousProvider;
+  });
+  const edition = {
+    id: "fixture",
+    title: "Atharva-Veda",
+    language: "en",
+    contentHash: "fixture",
+  };
+  const [weak] = chunkPage(edition, 1, "The earth is wide. Atharva-Veda.");
+  const [relevant] = chunkPage(
+    edition,
+    2,
+    "Mother earth shelters her offspring.",
+  );
+  const searched: string[] = [];
+  const db = {
+    collection: (name: string) =>
+      name === "sourceDocuments"
+        ? { findOne: async () => ({ _id: edition.id }) }
+        : {
+            aggregate: (
+              pipeline: { $match: { $text: { $search: string } } }[],
+            ) => ({
+              toArray: async () => {
+                const query = pipeline[0].$match.$text.$search;
+                searched.push(query);
+                return query.includes("offspring")
+                  ? [relevant]
+                  : [weak, relevant];
+              },
+            }),
+          },
+  } as unknown as Db;
+  const question = "What does the Atharva-Veda say about the earth as mother?";
+  const answer = await answerQuestion(
+    question,
+    "en",
+    (q, phrase) => searchEvidence(db, q, "en", phrase),
+    {
+      planRetrieval: async () => "mother earth offspring",
+      select: async (original, _language, candidates) => {
+        assert.equal(original, question);
+        assert.equal(candidates[0].id, relevant.id);
+        return { kind: "quote", id: relevant.id, quote: relevant.text };
+      },
+    },
+  );
+  assert.deepEqual(searched.sort(), ["earth mother", "earth mother offspring"]);
+  assert.deepEqual(answer.sources, [relevant]);
 });
 
 test("MongoDB vectors use the Atlas index, revision filter and cosine threshold without Qdrant", async () => {
@@ -220,6 +282,43 @@ test("embedding adapter retries throttling, orders indexed results, validates sh
     }),
   );
   assert.throws(() => configuredOcr("../eng"));
+});
+
+test("Gemini daily embedding quota stops indexing retries", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      {
+        error: {
+          details: [
+            {
+              violations: [
+                {
+                  quotaId:
+                    "EmbedContentRequestsPerDayPerProjectPerModel-FreeTier",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { status: 429 },
+    ),
+  );
+  const embeddings = new HttpEmbeddings(
+    semanticConfig({
+      AI_PROVIDER: "gemini",
+      GEMINI_API_KEY: "fixture",
+      GEMINI_EMBED_MODEL: "gemini-embedding-001",
+      RAG_SEARCH_MODE: "semantic",
+      RAG_VECTOR_BACKEND: "mongodb",
+      RAG_EMBEDDING_DIMENSIONS: "2",
+    }),
+  );
+  await assert.rejects(
+    embeddings.embed(["fixture"]),
+    (error) => error instanceof ProviderRateLimitError && error.dailyQuota,
+  );
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test("evaluation includes misses in precision@K and separates abstention, citation and human ratings", async () => {

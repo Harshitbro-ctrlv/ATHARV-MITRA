@@ -26,7 +26,7 @@ function ratio(a: number, b: number) {
 
 export async function evaluate(
   dataset: unknown,
-  search: (query: string) => Promise<Passage[]>,
+  search: (query: string, searchPhrase?: string) => Promise<Passage[]>,
   selector?: EvidenceSelector,
 ) {
   const { reviewedBy, editionNotes, cases } = evaluationSet.parse(dataset);
@@ -41,12 +41,17 @@ export async function evaluate(
   const rows = [];
   for (const item of cases) {
     const start = performance.now();
-    const hits = (await search(item.query)).slice(0, k);
-    const retrievalMs = performance.now() - start;
+    let hits: Passage[] = [];
+    let retrievalMs = 0;
     const answer = await answerQuestion(
       item.query,
       item.language,
-      async () => hits,
+      async (query, phrase) => {
+        const retrievalStart = performance.now();
+        hits = (await search(query, phrase)).slice(0, k);
+        retrievalMs = performance.now() - retrievalStart;
+        return hits;
+      },
       selector,
     );
     const elapsedMs = performance.now() - start;

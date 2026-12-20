@@ -103,11 +103,23 @@ export function digest(parts: unknown[]) {
 }
 
 // Do not surface remote error bodies. They may contain private queries, passages or credentials.
+export class ProviderRateLimitError extends Error {
+  constructor(
+    service: string,
+    readonly dailyQuota: boolean,
+  ) {
+    super(
+      `${service} returned HTTP 429${dailyQuota ? " (daily quota exhausted)" : ""}`,
+    );
+  }
+}
+
 async function request(
   service: string,
   url: string,
   init: RequestInit,
   allowed: number[] = [],
+  policy = { timeoutMs: 10000, attempts: 3 },
 ) {
   for (let attempt = 0; ; attempt++) {
     let response: Response;
@@ -115,16 +127,54 @@ async function request(
       response = await fetch(url, {
         ...init,
         redirect: "error",
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(policy.timeoutMs),
       });
     } catch {
-      if (attempt >= 2) throw new Error(`${service} connection failed`);
+      if (attempt + 1 >= policy.attempts)
+        throw new Error(`${service} connection failed`);
       await delay(200 * 2 ** attempt);
       continue;
     }
     if (response.ok || allowed.includes(response.status)) return response;
-    await response.body?.cancel();
-    if (attempt >= 2 || (response.status !== 429 && response.status < 500))
+    if (response.status === 429 && service === "Embedding provider") {
+      const quota = z
+        .object({
+          error: z.object({
+            details: z
+              .array(
+                z.object({
+                  violations: z
+                    .array(
+                      z.object({
+                        quotaId: z.string().optional(),
+                        quotaMetric: z.string().optional(),
+                      }),
+                    )
+                    .optional(),
+                }),
+              )
+              .optional(),
+          }),
+        })
+        .safeParse(await response.json().catch(() => null));
+      const daily =
+        quota.success &&
+        (quota.data.error.details ?? []).some((detail) =>
+          (detail.violations ?? []).some((violation) =>
+            /per.?day|daily/i.test(
+              `${violation.quotaId ?? ""} ${violation.quotaMetric ?? ""}`,
+            ),
+          ),
+        );
+      if (daily || attempt + 1 >= policy.attempts)
+        throw new ProviderRateLimitError(service, daily);
+    } else {
+      await response.body?.cancel();
+    }
+    if (
+      attempt + 1 >= policy.attempts ||
+      (response.status !== 429 && response.status < 500)
+    )
       throw new Error(`${service} returned HTTP ${response.status}`);
     const retryAfter = Number(response.headers.get("retry-after"));
     await delay(
@@ -137,7 +187,10 @@ export class HttpEmbeddings implements Embeddings {
   private requests = 0;
   private tokens = 0;
   private missingUsage = 0;
-  constructor(private config: Config) {}
+  constructor(
+    private config: Config,
+    private interactive = false,
+  ) {}
   async embed(texts: string[]) {
     const { endpoint, model, embeddingKey, dimensions } = this.config;
     if (this.config.gemini) {
@@ -159,6 +212,10 @@ export class HttpEmbeddings implements Embeddings {
             })),
           }),
         },
+        [],
+        this.interactive
+          ? { timeoutMs: 5000, attempts: 1 }
+          : { timeoutMs: 30000, attempts: 3 },
       );
       const data = z
         .object({
@@ -178,19 +235,25 @@ export class HttpEmbeddings implements Embeddings {
       this.missingUsage++;
       return data.embeddings.map(({ values }) => values);
     }
-    const response = await request("Embedding provider", endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(embeddingKey && { Authorization: "Bearer " + embeddingKey }),
+    const response = await request(
+      "Embedding provider",
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(embeddingKey && { Authorization: "Bearer " + embeddingKey }),
+        },
+        body: JSON.stringify({
+          model,
+          input: texts,
+          dimensions,
+          encoding_format: "float",
+        }),
       },
-      body: JSON.stringify({
-        model,
-        input: texts,
-        dimensions,
-        encoding_format: "float",
-      }),
-    });
+      [],
+      this.interactive ? { timeoutMs: 5000, attempts: 1 } : undefined,
+    );
     const data = z
       .object({
         data: z

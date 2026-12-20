@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { setTimeout as delay } from "node:timers/promises";
 import { libraryPassageSchema, type LibraryPassage } from "@atharv/contracts";
 import { approvedSource as eligible, searchLibrary } from "../library/store";
 import { publicationHash } from "../library/governance";
@@ -8,6 +9,7 @@ import { MongoVectorIndex } from "./mongo-vector";
 import { indexPassages, retrieve, type Passage } from "./passages";
 import {
   HttpEmbeddings,
+  ProviderRateLimitError,
   QdrantIndex,
   semanticConfig,
   semanticConfigured,
@@ -43,7 +45,18 @@ function published(profile: string) {
 }
 
 // A ready immutable edition is published to semantic search only after the last acknowledged batch.
-export async function indexReadySources(db: Db, editionId?: string) {
+export async function indexReadySources(
+  db: Db,
+  editionId?: string,
+  options: {
+    batchIntervalMs?: number;
+    onProgress?: (progress: {
+      indexed: number;
+      reused: number;
+      editionId: string;
+    }) => void;
+  } = {},
+) {
   const config = semanticConfig();
   const sources = db.collection<IndexedEdition>("sourceDocuments");
   const passages = db.collection<Passage & { _id: string }>("libraryPassages");
@@ -56,6 +69,7 @@ export async function indexReadySources(db: Db, editionId?: string) {
     indexed = 0,
     reused = 0;
   let prepared = false;
+  let lastEmbedding = 0;
   try {
     for await (const source of cursor) {
       if (
@@ -79,10 +93,44 @@ export async function indexReadySources(db: Db, editionId?: string) {
         if (!(await sources.findOne(guard, { projection: { _id: 1 } })))
           throw new Error("Source eligibility changed during indexing");
         const missing = await index.missing(batch);
-        await indexPassages(missing, embeddings, index);
+        if (missing.length) {
+          const interval = options.batchIntervalMs ?? 0;
+          const wait = interval - (Date.now() - lastEmbedding);
+          if (wait > 0) await delay(wait);
+          for (let attempt = 0; ; attempt++) {
+            if (
+              !(await sources.findOne(guard, { projection: { _id: 1 } })) ||
+              (config.gemini &&
+                (await publicationHash(source._id)) !== source.contentHash)
+            )
+              throw new Error("Source eligibility changed during indexing");
+            try {
+              lastEmbedding = Date.now();
+              await indexPassages(missing, embeddings, index);
+              break;
+            } catch (error) {
+              if (error instanceof ProviderRateLimitError && error.dailyQuota)
+                throw error;
+              const rateLimited =
+                error instanceof Error &&
+                error.message.includes("Embedding provider returned HTTP 429");
+              const connectionFailed =
+                error instanceof Error &&
+                error.message === "Embedding provider connection failed";
+              if (
+                !interval ||
+                attempt >= 2 ||
+                (!rateLimited && !connectionFailed)
+              )
+                throw error;
+              await delay(Math.max(interval, rateLimited ? 65000 : 15000));
+            }
+          }
+        }
         indexed += missing.length;
         reused += batch.length - missing.length;
         total += batch.length;
+        options.onProgress?.({ indexed, reused, editionId: source._id });
       }
       const chunks = passages
         .find({ editionId: source._id })
@@ -170,31 +218,65 @@ const equivalentTerms = [
   ["pachana", "digestion", "पाचन"],
 ];
 
-export async function searchEvidence(
-  db: Db,
-  query: string,
-  starterLanguage?: Language,
-): Promise<LibraryPassage[]> {
-  const q = query.normalize("NFC").replace(/\s+/gu, " ").trim();
-  if (!q) return [];
-  const fallback = () =>
-    starterLanguage ? searchStarterNotes(q, starterLanguage) : [];
-  const terms = new Set(lexicalTerms(q));
+function searchTerms(query: string) {
+  // The edition title occurs in page footers. Give the actual topic priority.
+  const focused = query.replace(/\batharva[\s-]*veda\b|अथर्व\s*वेद/giu, " ");
+  const terms = new Set(lexicalTerms(focused));
+  if (!terms.size) for (const term of lexicalTerms(query)) terms.add(term);
   for (const group of equivalentTerms)
     if (
       group.some((alias) =>
         alias.includes(" ")
-          ? q.toLowerCase().includes(alias)
+          ? query.toLowerCase().includes(alias)
           : terms.has(alias),
       )
     )
       for (const alias of group)
         for (const term of lexicalTerms(alias)) terms.add(term);
-  let lexical = terms.size
-    ? (await searchLibrary(db, [...terms].join(" "))).filter((p) =>
-        lexicalTerms(p.text).some((term) => terms.has(term)),
-      )
-    : [];
+  return [...terms].sort();
+}
+
+function fuseRankings(rankings: LibraryPassage[][]) {
+  const merged = new Map<string, { passage: LibraryPassage; score: number }>();
+  for (const ranking of rankings)
+    ranking.forEach((passage, rank) => {
+      const score = (merged.get(passage.id)?.score ?? 0) + 1 / (61 + rank);
+      merged.set(passage.id, { passage, score });
+    });
+  return [...merged.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map(({ passage }) => passage);
+}
+
+export async function searchEvidence(
+  db: Db,
+  query: string,
+  starterLanguage?: Language,
+  plannedPhrase?: string,
+): Promise<LibraryPassage[]> {
+  const q = query.normalize("NFC").replace(/\s+/gu, " ").trim();
+  if (!q) return [];
+  const fallback = () =>
+    starterLanguage ? searchStarterNotes(q, starterLanguage) : [];
+  const phrase = plannedPhrase?.normalize("NFC").replace(/\s+/gu, " ").trim();
+  const usablePhrase =
+    phrase && phrase.length <= 200 && safeEvidence(phrase) ? phrase : undefined;
+  const searches = [
+    ...new Set([
+      searchTerms(q).join(" "),
+      ...(usablePhrase ? [searchTerms(usablePhrase).join(" ")] : []),
+    ]),
+  ].filter(Boolean);
+  let lexicalRankings = await Promise.all(
+    searches.map(async (terms) => {
+      const wanted = new Set(terms.split(" "));
+      return (await searchLibrary(db, terms)).filter((p) =>
+        lexicalTerms(p.text).some((term) => wanted.has(term)),
+      );
+    }),
+  );
+  const lexical = lexicalRankings.flat();
   if (process.env.AI_PROVIDER === "gemini" && lexical.length) {
     const editions = [...new Set(lexical.map((p) => p.editionId))];
     const records = await db
@@ -205,10 +287,13 @@ export async function searchEvidence(
     for (const record of records)
       if ((await publicationHash(record._id)) === record.contentHash)
         allowed.add(record._id);
-    lexical = lexical.filter((p) => allowed.has(p.editionId));
+    lexicalRankings = lexicalRankings.map((ranking) =>
+      ranking.filter((p) => allowed.has(p.editionId)),
+    );
   }
+  const keywordHits = fuseRankings(lexicalRankings);
   if (!semanticConfigured())
-    return lexical.length ? lexical.slice(0, 5) : fallback();
+    return keywordHits.length ? keywordHits : fallback();
   const config = semanticConfig();
   const filter = published(config.profile);
   let sources = await db
@@ -226,14 +311,20 @@ export async function searchEvidence(
     );
     sources = sources.filter((_, index) => allowed[index]);
   }
-  const hits = await retrieve(
-    q,
-    sources.map((s) => s._id),
-    new HttpEmbeddings(config),
-    vectorIndex(db, config, sources),
-    config.threshold,
-  );
-  if (!hits.length) return lexical.length ? lexical.slice(0, 5) : fallback();
+  let hits: Passage[];
+  try {
+    hits = await retrieve(
+      usablePhrase ? `${q}\n${usablePhrase}` : q,
+      sources.map((s) => s._id),
+      new HttpEmbeddings(config, true),
+      vectorIndex(db, config, sources),
+      config.threshold,
+    );
+  } catch {
+    // Temporary embedding or vector-service failure can still use approved keyword evidence.
+    return keywordHits.length ? keywordHits : fallback();
+  }
+  if (!hits.length) return keywordHits.length ? keywordHits : fallback();
 
   // Recheck withdrawal, revision and canonical text after both remote calls have finished.
   const canonical = await db
@@ -273,18 +364,8 @@ export async function searchEvidence(
       return [];
     return [libraryPassageSchema.parse(row)];
   });
-  const merged = new Map<string, { passage: Passage; score: number }>();
-  for (const ranking of [dense, lexical])
-    ranking.forEach((passage, rank) => {
-      const score = (merged.get(passage.id)?.score ?? 0) + 1 / (61 + rank);
-      merged.set(passage.id, { passage, score });
-    });
-  return merged.size
-    ? [...merged.values()]
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 5)
-        .map(({ passage }) => passage)
-    : fallback();
+  const merged = fuseRankings([dense, ...lexicalRankings]);
+  return merged.length ? merged : fallback();
 }
 
 export async function evidenceHealth(db: Db) {
