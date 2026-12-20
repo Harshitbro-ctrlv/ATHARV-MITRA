@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Passage } from "./passages";
-import { answerQuestion } from "../chat/answer";
+import { answerEvidenceLimit, answerQuestion } from "../chat/answer";
 import type { EvidenceSelector } from "../chat/provider";
 
 const unique = (items: string[]) => new Set(items).size === items.length;
@@ -30,7 +30,7 @@ export async function evaluate(
   selector?: EvidenceSelector,
 ) {
   const { reviewedBy, editionNotes, cases } = evaluationSet.parse(dataset);
-  const k = 5;
+  const k = answerEvidenceLimit;
   let correct = 0,
     recall = 0,
     answerable = 0,
@@ -41,13 +41,18 @@ export async function evaluate(
   const rows = [];
   for (const item of cases) {
     const start = performance.now();
-    const hits = (await search(item.query)).slice(0, k);
-    const retrievalMs = performance.now() - start;
+    let hits: Passage[] = [],
+      retrievalMs = 0;
     const answer = await answerQuestion(
       item.query,
       item.language,
-      async () => hits,
+      search,
       selector,
+      undefined,
+      (evidence) => {
+        hits = evidence;
+        retrievalMs = performance.now() - start;
+      },
     );
     const elapsedMs = performance.now() - start;
     const relevant = new Set(item.relevantPassageIds);

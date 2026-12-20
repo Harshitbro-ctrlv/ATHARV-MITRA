@@ -14,12 +14,55 @@ const insufficient = {
   hi: "स्वीकृत पुस्तकालय में इस प्रश्न के उत्तर के लिए पर्याप्त प्रमाण नहीं मिले। पाठ का कोई विशिष्ट विषय या शब्द पूछें।",
 };
 
+export const answerEvidenceLimit = 5;
+
+async function searchWithPlan(
+  query: string,
+  language: Language,
+  retrieve: (query: string) => Promise<LibraryPassage[]>,
+  selector?: EvidenceSelector,
+) {
+  const original = retrieve(query);
+  const planSearch = selector?.planSearch?.bind(selector);
+  if (!planSearch) return original;
+  const planned = Promise.resolve()
+    .then(() => planSearch(query, language))
+    .then((plan) => {
+      const normalized = plan.normalize("NFC").trim();
+      if (
+        !normalized ||
+        normalized.length > 300 ||
+        normalized === query.normalize("NFC").trim()
+      )
+        return [];
+      // A rewrite can improve recall, but it cannot replace the reader's question.
+      return retrieve(normalized);
+    });
+  const [primary, additional] = await Promise.allSettled([original, planned]);
+  if (
+    primary.status === "rejected" &&
+    (additional.status === "rejected" || additional.value.length === 0)
+  )
+    throw primary.reason;
+  const first = primary.status === "fulfilled" ? primary.value : [];
+  const second = additional.status === "fulfilled" ? additional.value : [];
+  const candidates = new Map<string, LibraryPassage>();
+  for (let rank = 0; rank < Math.max(first.length, second.length); rank++) {
+    for (const passage of [first[rank], second[rank]]) {
+      if (passage && !candidates.has(passage.id))
+        candidates.set(passage.id, passage);
+    }
+  }
+  return [...candidates.values()];
+}
+
 export async function answerQuestion(
   query: string,
   language: Language,
   retrieve: (query: string) => Promise<LibraryPassage[]>,
   selector?: EvidenceSelector,
   previousQuestion?: string,
+  onEvidence?: (passages: LibraryPassage[]) => void,
 ): Promise<Answer> {
   const followUp =
     /^(?:tell me more|what else|explain (?:it|that|this)|go on|can you elaborate|और बताइए|और बताओ|इसे समझा)/iu.test(
@@ -43,9 +86,12 @@ export async function answerQuestion(
           : "Hello! What would you like to explore about Ayurveda, everyday wellbeing, or the Vedic sources?",
       sources: [],
     };
-  const passages = (await retrieve(searchQuery))
+  const passages = (
+    await searchWithPlan(searchQuery, language, retrieve, selector)
+  )
     .filter((p) => p.text.trim() && safeEvidence(p.text))
-    .slice(0, 5);
+    .slice(0, answerEvidenceLimit);
+  onEvidence?.(passages);
   const abstention: Answer = {
     kind: "insufficient",
     answer: insufficient[language],

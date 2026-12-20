@@ -15,6 +15,7 @@ import {
 import { HttpEmbeddings, QdrantIndex, semanticConfig } from "./rag/providers";
 import { evaluate, scoreHumanReview } from "./rag/evaluate";
 import { configuredOcr } from "./rag/ocr";
+import { configuredSelector } from "./chat/provider";
 
 async function listen(handler: RequestListener) {
   const http = createServer(handler);
@@ -254,6 +255,76 @@ test(
     assert.equal(resumed.editions, 1);
     assert.equal((await indexReadySources(db)).reportedTokens, 0);
     assert.deepEqual(await searchEvidence(db, "नीला"), [corpus[0]]);
+    const ai = configuredSelector({
+      OPENAI_API_KEY: "fixture-only",
+      CHAT_MODEL: "fixture-model",
+    });
+    const originalFetch = globalThis.fetch;
+    const requests: string[] = [];
+    const question = "मानचित्र संग्रह की पहचान क्या है?";
+    const explanation = "नीले फीते से उस मानचित्र संग्रह की पहचान होती है।";
+    const modelResponses = t.mock.method(
+      globalThis,
+      "fetch",
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        if (String(input) !== "https://api.openai.com/v1/chat/completions")
+          return originalFetch(input, init);
+        const request = JSON.parse(String(init?.body));
+        const payload = JSON.parse(request.messages[1].content);
+        assert.equal(payload.query, question);
+        assert.equal(payload.language, "hi");
+        let result: unknown;
+        if ("explanation" in payload) {
+          requests.push("verify");
+          assert.equal(payload.quote, corpus[0].text);
+          result = { supported: true };
+        } else if ("passages" in payload) {
+          requests.push("answer");
+          assert.ok(
+            payload.passages.some(
+              ({ id }: { id: string }) => id === corpus[0].id,
+            ),
+          );
+          result = {
+            kind: "quote",
+            id: corpus[0].id,
+            quote: corpus[0].text,
+            explanation,
+          };
+        } else {
+          requests.push("plan");
+          result = { query: "atlas" };
+        }
+        return Response.json({
+          choices: [{ message: { content: JSON.stringify(result) } }],
+        });
+      },
+    );
+    try {
+      const report = await evaluate(
+        {
+          reviewedBy: "Integration test",
+          editionNotes: "Original synthetic fixture",
+          cases: [
+            {
+              id: "hi-atlas",
+              query: question,
+              language: "hi",
+              relevantPassageIds: [corpus[0].id],
+            },
+          ],
+        },
+        (query) => searchEvidence(db, query),
+        ai,
+      );
+      assert.deepEqual(requests, ["plan", "answer", "verify"]);
+      assert.equal(report.citationValidity, 1);
+      assert.equal(report.recallAtK, 1);
+      assert.deepEqual(report.rows[0].answer.sources, [corpus[0]]);
+      assert.ok(report.rows[0].answer.answer.includes(explanation));
+    } finally {
+      modelResponses.mock.restore();
+    }
     const health = await evidenceHealth(db);
     assert.equal(health.mode, "semantic");
     assert.deepEqual(health.collection, { status: "green", points: 33 });
