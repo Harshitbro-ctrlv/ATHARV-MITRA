@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { setTimeout as delay } from "node:timers/promises";
 import { libraryPassageSchema, type LibraryPassage } from "@atharv/contracts";
 import { approvedSource as eligible, searchLibrary } from "../library/store";
-import { publicationHash } from "../library/governance";
+import { publicationHash, sourceScope } from "../library/governance";
 import { safeEvidence, type Language } from "../chat/safety";
 import { searchStarterNotes } from "../library/starter-notes";
 import { MongoVectorIndex } from "./mongo-vector";
@@ -216,6 +216,18 @@ const equivalentTerms = [
   ["vyayama", "exercise", "व्यायाम"],
   ["yoga", "योग"],
   ["pachana", "digestion", "पाचन"],
+  ["dosha", "doshas", "tridosha", "vata", "pitta", "kapha"],
+  [
+    "eight limbs",
+    "ashtanga",
+    "yama",
+    "niyama",
+    "pranayama",
+    "pratyahara",
+    "dharana",
+    "dhyana",
+    "samadhi",
+  ],
 ];
 
 function searchTerms(query: string) {
@@ -257,23 +269,33 @@ export async function searchEvidence(
 ): Promise<LibraryPassage[]> {
   const q = query.normalize("NFC").replace(/\s+/gu, " ").trim();
   if (!q) return [];
+  const scope = sourceScope(q);
   const fallback = () =>
-    starterLanguage ? searchStarterNotes(q, starterLanguage) : [];
+    starterLanguage && !scope.editions.length
+      ? searchStarterNotes(q, starterLanguage)
+      : [];
   const phrase = plannedPhrase?.normalize("NFC").replace(/\s+/gu, " ").trim();
   const usablePhrase =
     phrase && phrase.length <= 200 && safeEvidence(phrase) ? phrase : undefined;
   const searches = [
     ...new Set([
-      searchTerms(q).join(" "),
-      ...(usablePhrase ? [searchTerms(usablePhrase).join(" ")] : []),
+      searchTerms(scope.topic).join(" "),
+      ...(usablePhrase
+        ? [searchTerms(sourceScope(usablePhrase).topic).join(" ")]
+        : []),
     ]),
   ].filter(Boolean);
   let lexicalRankings = await Promise.all(
     searches.map(async (terms) => {
       const wanted = new Set(terms.split(" "));
-      return (await searchLibrary(db, terms)).filter((p) =>
-        lexicalTerms(p.text).some((term) => wanted.has(term)),
+      const matches = (await searchLibrary(db, terms, scope.editions)).filter(
+        (p) => lexicalTerms(p.text).some((term) => wanted.has(term)),
       );
+      if (!scope.editions.length) return matches;
+      const score = (passage: LibraryPassage) =>
+        new Set(lexicalTerms(passage.text).filter((term) => wanted.has(term)))
+          .size;
+      return matches.sort((a, b) => score(b) - score(a));
     }),
   );
   const lexical = lexicalRankings.flat();
@@ -298,9 +320,15 @@ export async function searchEvidence(
   const filter = published(config.profile);
   let sources = await db
     .collection<IndexedEdition>("sourceDocuments")
-    .find(filter, {
-      projection: { _id: 1, contentHash: 1 },
-    })
+    .find(
+      {
+        ...filter,
+        ...(scope.editions.length ? { _id: { $in: scope.editions } } : {}),
+      },
+      {
+        projection: { _id: 1, contentHash: 1 },
+      },
+    )
     .toArray();
   if (process.env.AI_PROVIDER === "gemini") {
     const allowed = await Promise.all(
@@ -314,7 +342,9 @@ export async function searchEvidence(
   let hits: Passage[];
   try {
     hits = await retrieve(
-      usablePhrase ? `${q}\n${usablePhrase}` : q,
+      usablePhrase
+        ? `${scope.topic}\n${sourceScope(usablePhrase).topic}`
+        : scope.topic,
       sources.map((s) => s._id),
       new HttpEmbeddings(config, true),
       vectorIndex(db, config, sources),

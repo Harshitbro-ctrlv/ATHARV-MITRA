@@ -1,5 +1,6 @@
 import type { ChatTurn, LibraryPassage } from "@atharv/contracts";
 import { resolveCitations } from "../rag/passages";
+import { sourceScope } from "../library/governance";
 import type { EvidenceSelector, HistoryTurn } from "./provider";
 import { reviewedWellnessAnswer } from "./ayurveda-catalog";
 import {
@@ -74,6 +75,8 @@ export async function answerQuestion(
   const plan = wantsWellnessPlan(searchQuery);
   const topic = researchTopic(searchQuery);
   const modern = plan || topic === "sleep" || topic === "sleep-herbs";
+  const namedSourceQuestion =
+    !modern && sourceScope(searchQuery).editions.length > 0;
   const historicalQuestion =
     /atharvaved|ayurved|mother earth|prithivi|prthivi/iu.test(searchQuery);
   if (modern && needsIndividualPlanReview(searchQuery))
@@ -145,7 +148,7 @@ export async function answerQuestion(
   // Search the approved library and official online providers concurrently for
   // wellness topics. Reserve room for both historical and contemporary evidence.
   let passages: LibraryPassage[];
-  if (research && topic !== "general") {
+  if (research && topic !== "general" && !namedSourceQuestion) {
     const [documents, web] = await Promise.all([
       retrieve(searchQuery, searchPhrase)
         .then(eligible)
@@ -216,7 +219,12 @@ export async function answerQuestion(
         plan && usedWeb,
         history,
       );
-      if (choice.kind === "insufficient" && !attemptedWeb && research) {
+      if (
+        choice.kind === "insufficient" &&
+        !attemptedWeb &&
+        research &&
+        !namedSourceQuestion
+      ) {
         passages = await online();
         if (!passages.length) return abstention;
         choice = await selector.select(
@@ -228,13 +236,15 @@ export async function answerQuestion(
         );
       }
     } catch {
-      if (!attemptedWeb && research) passages = await online();
-      if ((!usedWeb && !research) || !passages.length) return abstention;
+      if (!attemptedWeb && research && !namedSourceQuestion)
+        passages = await online();
+      if ((!usedWeb && !research && !namedSourceQuestion) || !passages.length)
+        return abstention;
       choice = undefined;
       evidence = firstReference();
     }
     if (choice?.kind === "insufficient") {
-      if (!usedWeb) return abstention;
+      if (!usedWeb && !namedSourceQuestion) return abstention;
       evidence = firstReference();
       choice = undefined;
     }
@@ -259,7 +269,7 @@ export async function answerQuestion(
         kind = "assisted";
         explanation = choice.explanation;
       } catch {
-        if (!usedWeb) return abstention;
+        if (!usedWeb && !namedSourceQuestion) return abstention;
         evidence = firstReference();
         explanation = undefined;
       }

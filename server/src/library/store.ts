@@ -28,6 +28,7 @@ export async function importSource(
   rights: string,
   expectedHash?: string,
   verifiedBlankPages: number[] = [],
+  excludedPages: number[] = [],
 ) {
   if (
     !rights.trim() ||
@@ -52,6 +53,7 @@ export async function importSource(
   let claimed = false;
   let existing: Source | null = null;
   const blankPages = new Set(verifiedBlankPages);
+  const excluded = new Set(excludedPages);
   let batch: {
     page: number;
     passages: Passage[];
@@ -78,6 +80,7 @@ export async function importSource(
     const review = batch
       .filter(
         (part) =>
+          !excluded.has(part.page) &&
           (part.status === "ocr-review" || !part.passages.length) &&
           !(blankPages.has(part.page) && !part.passages.length),
       )
@@ -108,7 +111,7 @@ export async function importSource(
       expectedHash,
       async (edition, pages) => {
         if (
-          verifiedBlankPages.some(
+          [...verifiedBlankPages, ...excludedPages].some(
             (page) =>
               !expectedHash ||
               !Number.isInteger(page) ||
@@ -167,7 +170,7 @@ export async function importSource(
         return (job.processedPages ?? 0) + 1;
       },
     )) {
-      batch.push(part);
+      batch.push(excluded.has(part.page) ? { ...part, passages: [] } : part);
       if (batch.length >= 16 || Date.now() - lastCheckpoint >= 60000)
         await flush();
     }
@@ -210,7 +213,11 @@ export async function importSource(
       await passages.deleteMany({ editionId: source.id });
   }
 }
-export async function searchLibrary(db: Db, q: string) {
+export async function searchLibrary(
+  db: Db,
+  q: string,
+  editions: string[] = [],
+) {
   if (
     !(await db
       .collection("sourceDocuments")
@@ -221,7 +228,12 @@ export async function searchLibrary(db: Db, q: string) {
     .collection("libraryPassages")
     .aggregate<Passage>(
       [
-        { $match: { $text: { $search: q, $language: "none" } } },
+        {
+          $match: {
+            $text: { $search: q, $language: "none" },
+            ...(editions.length ? { editionId: { $in: editions } } : {}),
+          },
+        },
         {
           $lookup: {
             from: "sourceDocuments",
@@ -232,7 +244,7 @@ export async function searchLibrary(db: Db, q: string) {
         },
         { $match: { source: { $elemMatch: approvedSource } } },
         { $sort: { score: { $meta: "textScore" }, _id: 1 } },
-        { $limit: 20 },
+        { $limit: 60 },
         {
           $project: {
             _id: 0,

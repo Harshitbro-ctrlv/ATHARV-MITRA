@@ -20,6 +20,7 @@ try {
         rights,
         approval.sha256,
         approval.verifiedBlankPages,
+        approval.excludedPages,
       ),
     ),
   );

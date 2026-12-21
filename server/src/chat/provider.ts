@@ -178,10 +178,12 @@ export function configuredSelector(
                   })),
                 }
               : {}),
-            passages: passages.map(({ id, text, webUrl, title, section }) => ({
+            passages: passages.map(({ id, text, title, page, section }) => ({
               id,
               text,
-              ...(webUrl ? { source: title, section } : {}),
+              source: title,
+              page,
+              ...(section ? { section } : {}),
             })),
           },
           18000,

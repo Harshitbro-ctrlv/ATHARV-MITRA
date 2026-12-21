@@ -23,6 +23,7 @@ import {
 } from "./rag/providers";
 import { evaluate, scoreHumanReview } from "./rag/evaluate";
 import { configuredOcr } from "./rag/ocr";
+import { sourceScope } from "./library/governance";
 
 async function listen(handler: RequestListener) {
   const http = createServer(handler);
@@ -68,6 +69,44 @@ test("lexical search mode keeps stale vector credentials inactive", () => {
     }),
     false,
   );
+});
+
+test("named library editions retain relevant evidence when Gemini is unavailable", async () => {
+  const query =
+    "What are the eight limbs of yoga according to the NCERT secondary stage yoga book?";
+  assert.deepEqual(sourceScope(query).editions, ["ncert-yoga-secondary-2015"]);
+  assert.doesNotMatch(sourceScope(query).topic, /NCERT/iu);
+  assert.match(
+    sourceScope("What is the purpose of NLEAM?").topic,
+    /procurement/,
+  );
+  const [passage] = chunkPage(
+    {
+      id: "ncert-yoga-secondary-2015",
+      title: "Yoga fixture",
+      language: "en",
+      contentHash: "fixture",
+    },
+    25,
+    "The eight limbs of yoga include yama and niyama.",
+  );
+  const answer = await answerQuestion(
+    query,
+    "en",
+    async () => [passage],
+    {
+      select: async () => {
+        throw new Error("Provider unavailable");
+      },
+    },
+    undefined,
+    async () => {
+      throw new Error("Unexpected online search");
+    },
+  );
+  assert.equal(answer.kind, "extractive");
+  assert.deepEqual(answer.sources, [passage]);
+  assert.match(answer.answer, /PDF p\. 25/);
 });
 
 test("chat planning searches the topic instead of page footers and ranks shared evidence first", async (t) => {

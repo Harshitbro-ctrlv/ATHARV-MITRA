@@ -17,3 +17,16 @@ On 2026-12-20 the full approved edition was imported into the website database a
 The source files are grouped in the ignored `docs/Athar-mitra source documents/` folder. Its `inventory.json` records every supplied file, checksum and duplicate relationship. [SOURCE_MANIFEST.json](SOURCE_MANIFEST.json) records primary assets and the legacy bibliographic-only entry. Folder labels are inventory hints. Edition, chapter and licence claims require verification against the actual publication and rights evidence.
 
 New CLI and admin publishing imports require an operator-reviewed manifest. A unique edition ID must have `approved-for-publication` status, matching `title`, `language` and `sha256`, `license`, `licenseEvidence`, `approvedAt` in YYYY-MM-DD format and explicit `permissions.indexing`, `permissions.thirdParty` and `permissions.excerpts` approval. Redistribution is recorded separately. Other supplied editions remain pending review.
+
+## Ayurveda, yoga and essential-medicines additions (2026-12-21)
+
+The project owner confirmed indexing, Gemini processing and excerpt publication for four additional PDF files. Each checksum and original page count is recorded in the manifest. All originals are in the ignored source-document directories.
+
+| Edition | PDF pages processed | Public passages stored | Gemini vectors |
+| --- | ---: | ---: | ---: |
+| Dr. Vasant Lad, supplied self-healing guide | 53 | 129 | 86 |
+| NCERT secondary-stage yoga book (2015) | 96 | 146 | 111 |
+| National List of Essential AYUSH Medicines (2022) | 88 | 133 | 45 |
+| Essential Drugs List: Ayurveda (2013) | 59 | 5 | 5 |
+
+The two illustrated books have seven excluded image-only or ancillary pages. The 2013 EDL is a scan. All 59 pages were processed by Tesseract, with 81 original OCR chunks retained privately in `libraryOcrQuarantine`. Public retrieval currently uses visually checked general-reference excerpts on PDF pages 4, 8 and 10. The clinical indication and dosage tables require column-aware verification before publication. The existing medical safety filter determines which stored passages may be embedded and retrieved. The MongoDB vector index was verified as queryable with 768-dimensional Gemini embeddings. Vercel production uses the same embedding model and dimensions with lexical fallback.

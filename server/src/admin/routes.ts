@@ -311,6 +311,7 @@ export function adminRoutes(connection: Database) {
           rights,
           approval.sha256,
           approval.verifiedBlankPages,
+          approval.excludedPages,
         );
       } catch (error) {
         if (error instanceof ImportInProgress)
