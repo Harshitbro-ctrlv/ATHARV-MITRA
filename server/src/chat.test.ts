@@ -170,7 +170,14 @@ test("configured selector sends only evidence and uses typed provider output", a
       const request = JSON.parse(String(options.body));
       assert.equal(request.model, "fixture-model");
       const input = JSON.parse(request.messages[1].content);
-      assert.deepEqual(input.passages, [{ id: source.id, text: source.text }]);
+      assert.deepEqual(input.passages, [
+        {
+          id: source.id,
+          text: source.text,
+          source: source.title,
+          page: source.page,
+        },
+      ]);
       return Response.json({
         choices: [
           {

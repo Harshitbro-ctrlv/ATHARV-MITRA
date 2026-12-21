@@ -48,12 +48,53 @@ export async function answerQuestion(
     /^(?:what about|how about|and for)\s+/iu.test(query) &&
     researchTopic(query) !== "general" &&
     !/\b(?:vegetarian|vegan|beginner|my age)\b/iu.test(query);
+  const herbLocationFollowUp = Boolean(
+    previousQuestion &&
+    /\b(?:herbs?|medicinal plants?|medicinal planets?)\b|औषधि/iu.test(
+      previousQuestion,
+    ) &&
+    /^(?:where (?:can|could|do|i can)|where (?:is|are)|कहाँ)/iu.test(query),
+  );
+  const symptomFollowUp = Boolean(
+    previousQuestion &&
+    /\b(?:gas problem|gas symptoms|indigestion|bloating|weak digestion|digestion is weak)\b|गैस|अपच/iu.test(
+      previousQuestion,
+    ) &&
+    /\b(?:days?|weeks?|months?|hours?|after (?:meals?|eating)|before (?:meals?|eating)|since|every day)\b|दिन|हफ्ते|महीने|खाने के बाद/iu.test(
+      query,
+    ) &&
+    query.length < 160,
+  );
+  const contextualQuery = herbLocationFollowUp
+    ? `${query}\nContext: the medicinal plant discussed in the previous question (${previousQuestion}). Identify its botanical identity or location only if evidence supports it.`
+    : symptomFollowUp
+      ? `${previousQuestion}\n${query}`
+      : followUp && previousQuestion && !newSubject
+        ? [...new Set([contextQuestion, previousQuestion, query])]
+            .filter(Boolean)
+            .join("\n")
+        : query;
+  const agePattern =
+    /\b(?:i am|i['’]m|age[d]?)\s*(\d{1,3})\b|\b(\d{1,3})\s*(?:years? old|year[- ]old|yo)\b/iu;
+  const ageMatch = [
+    query,
+    ...history
+      .filter((turn) => turn.role === "user")
+      .map((turn) => turn.content)
+      .reverse(),
+  ]
+    .map((text) => text.match(agePattern))
+    .find(Boolean);
+  const age = Number(ageMatch?.[1] ?? ageMatch?.[2]);
   const searchQuery =
-    followUp && previousQuestion && !newSubject
-      ? [...new Set([contextQuestion, previousQuestion, query])]
-          .filter(Boolean)
-          .join("\n")
-      : query;
+    Number.isInteger(age) &&
+    age >= 1 &&
+    age <= 120 &&
+    !agePattern.test(contextualQuery) &&
+    (wantsWellnessPlan(contextualQuery) ||
+      researchTopic(contextualQuery) === "sleep")
+      ? `${contextualQuery}\nI am ${age} years old.`
+      : contextualQuery;
   const risk = classifyRequest(searchQuery);
   if (
     research &&
@@ -73,8 +114,10 @@ export async function answerQuestion(
   if (risk !== "knowledge" && risk !== "wellness")
     return { kind: risk, answer: safetyReply(risk, language), sources: [] };
   const plan = wantsWellnessPlan(searchQuery);
-  const topic = researchTopic(searchQuery);
-  const modern = plan || topic === "sleep" || topic === "sleep-herbs";
+  const topic = herbLocationFollowUp ? "health" : researchTopic(searchQuery);
+  const modern =
+    !herbLocationFollowUp &&
+    (plan || topic === "sleep" || topic === "sleep-herbs");
   const namedSourceQuestion =
     !modern && sourceScope(searchQuery).editions.length > 0;
   const historicalQuestion =
@@ -119,14 +162,49 @@ export async function answerQuestion(
       : insufficient[language],
     sources: [],
   };
+  if (herbLocationFollowUp) {
+    abstention.answer =
+      language === "hi"
+        ? "इस नाम से पौधे की सही वानस्पतिक पहचान या उपलब्धता की पुष्टि नहीं हो सकी। क्या आप उस वैदिक औषधि की बात कर रहे हैं जिसका पहले उल्लेख हुआ था?"
+        : "I couldn't verify the plant's botanical identity or where it is available. Do you mean the medicinal plant mentioned in our previous discussion?";
+  }
   let usedWeb = false;
   let attemptedWeb = false;
+  const locationTerms = herbLocationFollowUp
+    ? (query
+        .toLowerCase()
+        .match(/[a-z]{4,}/g)
+        ?.filter(
+          (word) =>
+            ![
+              "where",
+              "could",
+              "find",
+              "from",
+              "this",
+              "plant",
+              "herb",
+              "available",
+            ].includes(word),
+        ) ?? [])
+    : [];
   const eligible = (items: LibraryPassage[]) =>
-    items.filter((p) => p.text.trim() && safeEvidence(p.text)).slice(0, 7);
+    items
+      .filter(
+        (p) =>
+          p.text.trim() &&
+          safeEvidence(p.text) &&
+          (!herbLocationFollowUp ||
+            (/\b(?:herb|plant|botanical|species)\b|औषधि|पौधा/iu.test(p.text) &&
+              (!locationTerms.length ||
+                locationTerms.some((word) =>
+                  `${p.title} ${p.text}`.toLowerCase().includes(word),
+                )))),
+      )
+      .slice(0, 7);
   async function online() {
     attemptedWeb = true;
     if (!research) return [];
-    const topic = researchTopic(searchQuery);
     try {
       const sources = eligible(
         await research(
@@ -145,33 +223,64 @@ export async function answerQuestion(
       return [];
     }
   }
-  // Search the approved library and official online providers concurrently for
-  // wellness topics. Reserve room for both historical and contemporary evidence.
-  let passages: LibraryPassage[];
-  if (research && topic !== "general" && !namedSourceQuestion) {
-    const [documents, web] = await Promise.all([
-      retrieve(searchQuery, searchPhrase)
-        .then(eligible)
-        .catch(() => []),
-      online(),
-    ]);
+  // Retrieve local evidence first. Modern health targets and practical routines
+  // require contemporary guidance when the library lacks such coverage.
+  let passages = await retrieve(searchQuery, searchPhrase)
+    .then(eligible)
+    .catch(() => []);
+  if (herbLocationFollowUp && !passages.length && locationTerms.length) {
+    const focused = `${locationTerms.join(" ")} herb medicinal plant`;
+    passages = await retrieve(focused)
+      .then(eligible)
+      .catch(() => []);
+  }
+  if (herbLocationFollowUp && research) {
+    const web = await online();
+    passages = [...passages, ...web].slice(0, 7);
+    // Historical habitat descriptions cannot establish a modern botanical identity or market source.
+    if (!web.length) {
+      const historical = passages.find(
+        (p) =>
+          !p.webUrl && /\b(?:grows?|found|mountains?|habitat)\b/iu.test(p.text),
+      );
+      const sentence = historical?.text
+        .split(/(?<=[.!?])\s+/u)
+        .find(
+          (part) =>
+            /\b(?:herb|plant)\b/iu.test(part) &&
+            locationTerms.some((term) => part.toLowerCase().includes(term)),
+        );
+      const location = sentence?.match(
+        /\b(?:which|that)\s+grows?\s+(?:on|in|at)\s+[^,.!?]{3,70}?(?=\s+and\s|[,.;!?])/iu,
+      )?.[0];
+      if (historical && location)
+        return {
+          kind: "extractive",
+          answer:
+            language === "hi"
+              ? `वैदिक स्रोत में इस औषधीय पौधे का स्थान “${location}” बताया गया है। इसकी आधुनिक वानस्पतिक पहचान या खरीदने की जगह की पुष्टि नहीं हुई है। अज्ञात पौधे का स्वयं सेवन न करें।\n\n${historical.title}, PDF p. ${historical.page}`
+              : `The Vedic passage describes the herb as “${location}”. I couldn't verify its modern botanical identity or a reliable place to obtain it. Avoid using an unidentified plant.\n\n${historical.title}, PDF p. ${historical.page}`,
+          sources: [historical],
+        };
+    }
+  }
+  const yogaPlan = plan && /\byoga\b|योग/iu.test(searchQuery);
+  const localYogaCoverage =
+    yogaPlan &&
+    passages.some(
+      (source) =>
+        source.editionId === "ncert-yoga-secondary-2015" &&
+        /asana|pranayama|āsana/iu.test(source.text),
+    );
+  if (research && modern && !namedSourceQuestion && !localYogaCoverage) {
+    const documents = passages;
+    const web = await online();
     const historical = documents.filter((source) => !source.webUrl);
-    const contemporary = modern
-      ? web
-      : [
-          ...web.filter((source) => source.editionId !== "online-reviewed"),
-          ...web.filter((source) => source.editionId === "online-reviewed"),
-        ];
-    const merged =
-      modern || !historicalQuestion
-        ? [...contemporary.slice(0, 7), ...historical.slice(0, 2)]
-        : [...historical.slice(0, 3), ...contemporary.slice(0, 5)];
+    const merged = [...web.slice(0, 7), ...historical.slice(0, 2)];
     passages = [
       ...new Map(merged.map((source) => [source.id, source])).values(),
     ];
-    if (plan && !web.length) return abstention;
-  } else {
-    passages = eligible(await retrieve(searchQuery, searchPhrase));
+    if (plan && !web.length && !passages.length) return abstention;
   }
   const earth = /\bmother earth\b/iu.test(searchQuery);
   if (earth && research) {
@@ -209,99 +318,94 @@ export async function answerQuestion(
   let evidence = firstReference();
   let kind: Answer["kind"] = "extractive";
   let explanation: string | undefined;
+  let selectedEvidence = false;
   if (selector) {
-    let choice;
-    try {
-      choice = await selector.select(
-        searchQuery,
-        language,
-        passages,
-        plan && usedWeb,
-        history,
-      );
-      if (
-        choice.kind === "insufficient" &&
-        !attemptedWeb &&
-        research &&
-        !namedSourceQuestion
-      ) {
-        passages = await online();
-        if (!passages.length) return abstention;
-        choice = await selector.select(
+    for (;;) {
+      try {
+        const choice = await selector.select(
           searchQuery,
           language,
           passages,
-          false,
+          plan,
           history,
         );
-      }
-    } catch {
-      if (!attemptedWeb && research && !namedSourceQuestion)
-        passages = await online();
-      if ((!usedWeb && !research && !namedSourceQuestion) || !passages.length)
-        return abstention;
-      choice = undefined;
-      evidence = firstReference();
-    }
-    if (choice?.kind === "insufficient") {
-      if (!usedWeb && !namedSourceQuestion) return abstention;
-      evidence = firstReference();
-      choice = undefined;
-    }
-    if (choice && choice.kind !== "insufficient")
-      try {
-        if (choice.kind !== "quote" && choice.kind !== "synthesis")
+        if (
+          choice.kind === "medical" ||
+          choice.kind === "emergency" ||
+          choice.kind === "unsupported"
+        )
           return {
             kind: choice.kind,
             answer: safetyReply(choice.kind, language),
             sources: [],
           };
-        const citations = choice.kind === "quote" ? [choice] : choice.citations;
-        if (new Set(citations.map(({ id }) => id)).size !== citations.length)
-          throw new Error("Duplicate citation");
-        resolveCitations(passages, citations);
-        if (citations.some(({ quote }) => !safeEvidence(quote)))
-          throw new Error("Unsafe quotation");
-        evidence = citations.map(({ id, quote }) => ({
-          source: passages.find((p) => p.id === id)!,
-          quote,
-        }));
-        kind = "assisted";
-        explanation = choice.explanation;
-      } catch {
-        if (!usedWeb && !namedSourceQuestion) return abstention;
-        evidence = firstReference();
-        explanation = undefined;
-      }
-  }
-  if (explanation) {
-    try {
-      if (
-        !safeEvidence(explanation) ||
-        /[[\]<>]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+(?:\d+|[ivxlcdm]+)\b/iu.test(
-          explanation,
-        ) ||
-        (!usedWeb && /\p{N}/u.test(explanation)) ||
-        (usedWeb &&
-          (explanation.match(/\p{N}+/gu) ?? []).some(
-            (number) =>
-              !evidence.some(({ quote }) =>
-                (quote.match(/\p{N}+/gu) ?? []).some(
-                  (value) => value === number,
+        if (choice.kind === "quote" || choice.kind === "synthesis") {
+          const citations =
+            choice.kind === "quote" ? [choice] : choice.citations;
+          if (new Set(citations.map(({ id }) => id)).size !== citations.length)
+            throw new Error("Duplicate citation");
+          resolveCitations(passages, citations);
+          if (citations.some(({ quote }) => !safeEvidence(quote)))
+            throw new Error("Unsafe quotation");
+          evidence = citations.map(({ id, quote }) => ({
+            source: passages.find((p) => p.id === id)!,
+            quote,
+          }));
+          selectedEvidence = true;
+          kind = "assisted";
+          const candidate = choice.explanation;
+          if (
+            candidate &&
+            safeEvidence(candidate) &&
+            (!yogaPlan ||
+              new Set(
+                candidate
+                  .toLowerCase()
+                  .match(/\b[a-z]+asana\b|[\p{L}\p{M}]+ासन/gu) ?? [],
+              ).size >= 2) &&
+            !/[[\]<>]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+(?:\d+|[ivxlcdm]+)\b/iu.test(
+              candidate,
+            ) &&
+            (candidate.match(/\p{N}+/gu) ?? []).every(
+              (number) =>
+                number === String(age) ||
+                evidence.some(({ source }) =>
+                  (source.text.match(/\p{N}+/gu) ?? []).some(
+                    (value) => value === number,
+                  ),
                 ),
-              ),
-          )) ||
-        !(await selector?.verifyExplanation?.(
-          searchQuery,
-          language,
-          evidence.map(({ quote }) => quote).join("\n\n"),
-          explanation,
-          plan && usedWeb,
-        ))
-      )
-        explanation = undefined;
-    } catch {
-      explanation = undefined;
+            ) &&
+            (await selector.verifyExplanation?.(
+              searchQuery,
+              language,
+              evidence.map(({ source }) => source.text).join("\n\n"),
+              candidate,
+              plan,
+            ))
+          )
+            explanation = candidate;
+          if (explanation || (!plan && !candidate)) break;
+        }
+      } catch {
+        // A failed provider response cannot introduce unverified text or citations.
+      }
+      if (!research || attemptedWeb || namedSourceQuestion) break;
+      const web = await online();
+      if (!web.length) break;
+      passages = [
+        ...new Map([...web, ...passages].map((p) => [p.id, p])).values(),
+      ].slice(0, 7);
+      if (!selectedEvidence) evidence = firstReference();
+    }
+    if (!selectedEvidence && !usedWeb && !namedSourceQuestion)
+      return abstention;
+  }
+  if (plan && !explanation && research && !attemptedWeb) {
+    const web = await online();
+    if (web.length) {
+      passages = [...web, ...passages].slice(0, 7);
+      evidence = firstReference();
+      kind = "extractive";
     }
   }
   const reviewed = passages.filter(
@@ -383,7 +487,30 @@ export async function answerQuestion(
             ? "नाश्ता: फल के साथ जई या बाजरा। दोपहर: दाल या चने, साबुत अनाज और सब्ज़ियाँ। नाश्ते में फल या मेवे। रात: साबुत अनाज, दाल और सब्ज़ियाँ।"
             : "Breakfast: oats or millet with fruit. Lunch: lentils or chickpeas with whole grains and vegetables. Snack: fruit or nuts. Dinner: whole grains, pulses and vegetables.",
         );
-      if (reviewed.some((source) => source.id === "official-who-activity"))
+      if (reviewed.some((source) => source.id === "official-ayush-yoga"))
+        lines.push(
+          ...(language === "hi"
+            ? [
+                "वार्म-अप: कंधों और जोड़ों को धीरे हिलाएँ।",
+                "ताड़ासन: आराम से सीधे खड़े होकर खिंचाव करें।",
+                "त्रिकोणासन: अपनी क्षमता के अनुसार हल्का पार्श्व खिंचाव करें।",
+                "भद्रासन: आराम से बैठकर घुटनों को बिना ज़ोर लगाए ढीला रखें।",
+                "शवासन: लेटकर पूरे शरीर को आराम दें।",
+                "श्वास और ध्यान: सहज श्वास लें और कुछ देर शांत बैठें।",
+              ]
+            : [
+                "Warm-up: gentle shoulder and joint movements.",
+                "Tadasana: stand tall and stretch comfortably.",
+                "Trikonasana: gentle side stretch within your comfortable range.",
+                "Bhadrasana: sit comfortably without forcing your knees.",
+                "Shavasana: lie down and relax your body.",
+                "Breathing and meditation: breathe comfortably and finish with quiet sitting.",
+              ]),
+        );
+      if (
+        !yogaPlan &&
+        reviewed.some((source) => source.id === "official-who-activity")
+      )
         lines.push(
           language === "hi"
             ? "व्यायाम: आराम से टहलना या साइकिल चलाना शुरू करें। धीरे-धीरे प्रति सप्ताह 150 मिनट की मध्यम गतिविधि का लक्ष्य रखें।"
@@ -397,8 +524,8 @@ export async function answerQuestion(
         );
       direct =
         (language === "hi"
-          ? "स्वस्थ वयस्क के लिए एक सरल शुरुआती दिनचर्या। अपनी पसंद के अनुसार भोजन और गतिविधि चुनें।\n\n"
-          : "A simple starting routine for a healthy adult. Adjust the meals and activity to your preferences.\n\n") +
+          ? `${age >= 18 && age <= 120 ? `आपकी बताई उम्र ${age} साल है। ` : ""}${yogaPlan ? "यह एक आसान दैनिक योग क्रम है। धीरे करें, दर्द होने पर रुकें और श्वास न रोकें।" : "स्वस्थ वयस्क के लिए एक सरल शुरुआती दिनचर्या।"}\n\n`
+          : `${age >= 18 && age <= 120 ? `At ${age}, here` : "Here"} is ${yogaPlan ? "a gentle daily yoga sequence. Move at your own pace, stop if a movement hurts, and avoid holding your breath." : "a simple starting routine for a healthy adult."}\n\n`) +
         (language === "hi"
           ? "| समय | दिनचर्या |\n| --- | --- |\n"
           : "| Time | Routine |\n| --- | --- |\n") +
@@ -433,6 +560,11 @@ export async function answerQuestion(
         language === "hi"
           ? "नींद के लिए कैमोमाइल और वेलेरियन पर अध्ययन हुए हैं, लेकिन विश्वसनीय लाभ स्थापित नहीं हुआ है। वेलेरियन की दीर्घकालिक सुरक्षा अनिश्चित है। नियमित सोने-जागने का समय और शांत, अंधेरा कमरा उपयोगी शुरुआती कदम हैं।"
           : "Chamomile and valerian have been studied for sleep, but reliable benefit has not been established. Valerian's long-term safety is uncertain. Historical references to herbs do not establish their modern effectiveness. Regular sleep and wake times and a quiet dark bedroom are practical starting points.";
+    if (topic === "sleep" && age >= 18 && age <= 120)
+      direct =
+        (language === "hi"
+          ? `आपकी बताई उम्र ${age} साल है। `
+          : `At ${age}, the adult sleep guidance applies to you. `) + direct;
     return withOnlineReferences({
       kind: "extractive",
       answer:
@@ -464,15 +596,25 @@ export async function answerQuestion(
   });
   let answer = `${intro}\n${excerpts.join("\n\n")}`;
   if (explanation) {
-    const label =
-      plan && usedWeb
+    const label = plan
+      ? language === "hi"
+        ? "सामान्य स्वास्थ्य योजना"
+        : "Illustrative wellness plan"
+      : language === "hi"
+        ? "व्याख्या"
+        : "Explanation";
+    const ageContext =
+      (plan || topic === "sleep") &&
+      age >= 18 &&
+      age <= 120 &&
+      !(explanation.match(/\p{N}+/gu) ?? []).some(
+        (value) => value === String(age),
+      )
         ? language === "hi"
-          ? "सामान्य स्वास्थ्य योजना"
-          : "Illustrative wellness plan"
-        : language === "hi"
-          ? "व्याख्या"
-          : "Explanation";
-    answer = `${label}\n${explanation}\n\n${answer}`;
+          ? `आपकी बताई उम्र ${age} साल है।\n\n`
+          : `For your stated age of ${age}, here is general adult guidance.\n\n`
+        : "";
+    answer = `${label}\n${ageContext}${explanation}\n\n${answer}`;
   }
   if (usedWeb && kind === "extractive")
     answer =

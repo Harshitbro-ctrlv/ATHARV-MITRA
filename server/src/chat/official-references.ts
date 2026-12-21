@@ -31,6 +31,12 @@ export const officialReferences = {
     "Adults should aim for at least 150 minutes of moderate-intensity physical activity each week. Walking and cycling are examples of physical activity. Some activity is better than none.",
     "https://www.who.int/news-room/fact-sheets/detail/physical-activity",
   ),
+  yoga: reference(
+    "official-ayush-yoga",
+    "Ministry of AYUSH — Common Yoga Protocol",
+    "The protocol begins with gentle joint movements, followed by standing postures such as Tadasana and Trikonasana, seated postures such as Bhadrasana, and relaxation in Shavasana. A session can finish with comfortable breathing and meditation. Move gently within your ability and avoid forcing a posture or holding the breath.",
+    "https://yoga.ayush.gov.in/uploads/assets/cyp/CYP_Book_English_2026.pdf",
+  ),
   ayurveda: reference(
     "official-ayush-routine",
     "Ministry of AYUSH — NEIAH Ayurveda department",
@@ -60,6 +66,8 @@ export function reviewedReferences(
     sources.push(officialReferences.diet);
   if (topic === "exercise" || topic === "combined")
     sources.push(officialReferences.exercise);
+  if (/\byoga\b|योग/iu.test(query) && ["exercise", "combined"].includes(topic))
+    sources.unshift(officialReferences.yoga);
   if (topic === "sleep" || topic === "sleep-herbs")
     sources.push(officialReferences.sleep);
   if (topic === "sleep-herbs") sources.unshift(officialReferences.herbs);

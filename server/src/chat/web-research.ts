@@ -90,7 +90,7 @@ let windowStart = 0,
 const publicSubjects: Array<[RegExp, string]> = [
   [/\b(?:constipation|kabz)\b|कब्ज/iu, "constipation"],
   [
-    /\b(?:bloating|intestinal gas|indigestion|acidity|heartburn|acid reflux)\b|एसिडिटी|अपच|गैस/iu,
+    /\b(?:bloating|intestinal gas|gas problem|gas symptoms|flatulence|indigestion|weak digestion|digestion (?:is weak|problem)|acidity|heartburn|acid reflux)\b|एसिडिटी|अपच|गैस/iu,
     "indigestion",
   ],
   [
@@ -118,6 +118,7 @@ const publicSubjects: Array<[RegExp, string]> = [
   [/\b(?:fatigue|tired|energy)\b/iu, "fatigue"],
   [/\b(?:hydration|water|dehydration)\b/iu, "drinking water"],
   [/\b(?:yoga|meditation|pranayama)\b/iu, "yoga"],
+  [/\b(?:vrshabha|vrishabha|rishabha|rshabha)\b/iu, "Vrshabha medicinal plant"],
   [
     /\b(?:ayurved\w*|traditional medicine|complementary health|herbs?|medicinal plants?)\b/iu,
     "complementary and integrative health",
@@ -157,7 +158,7 @@ function researchTerms(
   }
   if (topic === "exercise")
     return /\byoga\b/iu.test(combined)
-      ? ["exercise physical activity", "yoga"]
+      ? ["yoga", "exercise physical activity"]
       : ["exercise physical activity"];
   const subject = publicSubjects.find(([pattern]) => pattern.test(combined));
   return subject ? [subject[1]] : [];

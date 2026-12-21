@@ -8,6 +8,7 @@ import {
   parseMedlinePlus,
   parseNccihHtml,
   searchWebEvidence,
+  type WebResearch,
 } from "./chat/web-research";
 import type { EvidenceSelector } from "./chat/provider";
 
@@ -527,4 +528,105 @@ test("a fabricated online quote is replaced with the retrieved source excerpt", 
   assert.equal(response.kind, "extractive");
   assert.ok(response.answer.includes(online.text));
   assert.doesNotMatch(response.answer, /invented by the model/);
+});
+
+test("realistic yoga, gas and age-aware sleep requests have useful grounded fallbacks", async (t) => {
+  t.mock.method(globalThis, "fetch", unavailable);
+  const order: string[] = [];
+  const retrieve = async () => {
+    order.push("rag");
+    return [];
+  };
+  const web: WebResearch = async (...args) => {
+    order.push("web");
+    return searchWebEvidence(...args);
+  };
+  const yoga = await answerQuestion(
+    "Give me daily yoga exercise list I am 20 year old",
+    "en",
+    retrieve,
+    undefined,
+    undefined,
+    web,
+  );
+  assert.match(yoga.answer, /At 20/);
+  assert.match(yoga.answer, /Tadasana[\s\S]*Trikonasana[\s\S]*Shavasana/);
+  assert.ok(yoga.sources.some((source) => source.id === "official-ayush-yoga"));
+  assert.deepEqual(order, ["rag", "web"]);
+  order.length = 0;
+  const gas = await answerQuestion(
+    "My digestion is weak and I have gas problem also what I do?",
+    "en",
+    retrieve,
+    undefined,
+    undefined,
+    web,
+  );
+  assert.match(gas.answer, /smaller meals/);
+  assert.match(gas.answer, /How long/);
+  assert.ok(gas.sources.some((source) => source.id === "reviewed-bloating"));
+  assert.deepEqual(order, ["rag", "web"]);
+  const gasFollowUp = await answerQuestion(
+    "2 days after meals",
+    "en",
+    retrieve,
+    undefined,
+    "My digestion is weak and I have gas problem",
+    web,
+  );
+  assert.match(gasFollowUp.answer, /Since you notice this after meals/);
+  assert.doesNotMatch(gasFollowUp.answer, /How long have you experienced/);
+  const sleep = await answerQuestion(
+    "How much sleep is good?",
+    "en",
+    retrieve,
+    undefined,
+    undefined,
+    web,
+    [{ role: "user", content: "I am 20 years old" }],
+  );
+  assert.match(sleep.answer, /At 20/);
+  assert.match(sleep.answer, /7 to 9 hours/);
+});
+
+test("a grounded library answer avoids web research and a plant follow-up preserves the earlier meaning", async () => {
+  const local = {
+    ...online,
+    id: "herb",
+    editionId: "book",
+    title: "Vedic reference",
+    page: 293,
+    webUrl: undefined,
+    section: undefined,
+    text: "The Vrshabha herb is described as a plant which grows on cloudy mountains and appears in a historical sleep passage.",
+  };
+  let webCalls = 0;
+  const web: WebResearch = async () => {
+    webCalls++;
+    return [];
+  };
+  const answer = await answerQuestion(
+    "What does the book say about Vrshabha?",
+    "en",
+    async () => [local],
+    {
+      select: async () => ({ kind: "quote", id: local.id, quote: local.text }),
+    },
+    undefined,
+    web,
+  );
+  assert.equal(answer.kind, "assisted");
+  assert.equal(webCalls, 0);
+  const location = await answerQuestion(
+    "Where I can find Vrshabha?",
+    "en",
+    async () => [local],
+    undefined,
+    "What medicinal plants help with sleep?",
+    web,
+  );
+  assert.match(location.answer, /cloudy mountains/);
+  assert.match(location.answer, /botanical identity/);
+  assert.equal(location.sources[0].page, 293);
+  assert.equal(webCalls, 1);
 });

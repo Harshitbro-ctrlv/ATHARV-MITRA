@@ -90,13 +90,14 @@ const catalog: Record<string, Entry> = {
     },
   },
   bloating: {
-    keywords: /\b(?:bloating|intestinal gas|excess gas)\b|पेट फूलना|गैस/iu,
+    keywords:
+      /\b(?:bloating|intestinal gas|excess gas|gas problem|gas symptoms|flatulence|indigestion|weak digestion|digestion (?:is weak|problem))\b|पेट फूलना|गैस|अपच/iu,
     title: "NIDDK — Eating and nutrition for gas symptoms",
     url: "https://www.niddk.nih.gov/health-information/digestive-diseases/gas-digestive-tract/eating-diet-nutrition",
     warningUrl:
       "https://www.niddk.nih.gov/health-information/digestive-diseases/gas-digestive-tract/symptoms-causes",
-    en: "- Eat slowly and try smaller meals.\n- Limit fizzy drinks and chewing gum.\n- Notice which foods seem to worsen your symptoms without cutting out whole food groups unnecessarily.",
-    hi: "- धीरे-धीरे खाएँ और कम मात्रा में भोजन करें।\n- कार्बोनेटेड पेय और च्युइंग गम सीमित करें।\n- ध्यान दें कि कौन से खाद्य पदार्थ लक्षण बढ़ाते हैं और अनावश्यक रूप से पूरे खाद्य समूह बंद न करें।",
+    en: "Gas can result from swallowed air or the breakdown of food during digestion. Here are a few simple steps to try:\n\n- Eat slowly and try smaller meals.\n- Limit fizzy drinks and chewing gum.\n- Keep a food and symptom diary to identify personal triggers instead of eliminating entire food groups.",
+    hi: "खाते समय निगली गई हवा या भोजन के पाचन से गैस बन सकती है। कुछ आसान उपाय आज़माएँ:\n\n- धीरे-धीरे खाएँ और कम मात्रा में भोजन करें।\n- कार्बोनेटेड पेय और च्युइंग गम सीमित करें।\n- भोजन और लक्षणों की डायरी रखें ताकि अपने व्यक्तिगत कारण पहचान सकें।",
     warning: {
       en: "Arrange a medical review if symptoms are frequent, suddenly change, or occur with abdominal pain, constipation, diarrhea or unintended weight loss.",
       hi: "बार-बार लक्षण होने, अचानक बदलाव आने या पेट दर्द, कब्ज, दस्त या अनचाहे वजन घटने के साथ गैस होने पर डॉक्टर से मिलें।",
@@ -244,12 +245,10 @@ export async function reviewedWellnessAnswer(
       webUrl: entry.warningUrl,
     });
   }
-  const [onlineResults, documentResults] = await Promise.all([
-    research ? research(query, undefined, "health").catch(() => []) : [],
-    retrieve && /atharvaved|ayurved|vedic|वेद|आयुर्वेद/iu.test(query)
-      ? retrieve(query).catch(() => [])
-      : [],
-  ]);
+  const documentResults = retrieve ? await retrieve(query).catch(() => []) : [];
+  const onlineResults = research
+    ? await research(query, undefined, "health").catch(() => [])
+    : [];
   const live = onlineResults
     .filter(
       (item) =>
@@ -273,10 +272,37 @@ export async function reviewedWellnessAnswer(
     (item) => !sources.some((existing) => existing.webUrl === item.webUrl),
   );
   let guidance = entry[language];
+  if (id === "bloating") {
+    const duration =
+      /\b\d+\s*(?:days?|weeks?|months?|hours?)\b|\d+\s*(?:दिन|हफ्ते|महीने)/iu.test(
+        query,
+      );
+    const afterMeals = /\bafter (?:meals?|eating)\b|खाने के बाद/iu.test(query);
+    if (afterMeals)
+      guidance +=
+        language === "hi"
+          ? "\n\nखाने के बाद होने वाले लक्षणों का समय और भोजन की मात्रा डायरी में लिखें।"
+          : "\n\nSince you notice this after meals, record when symptoms start and what portions you ate.";
+    if (!duration)
+      guidance +=
+        language === "hi"
+          ? "\n\nयह समस्या कब से है?"
+          : "\n\nHow long have you experienced this?";
+    if (!afterMeals)
+      guidance +=
+        language === "hi"
+          ? " क्या भोजन के बाद समस्या अधिक होती है?"
+          : " Does it happen mainly after meals?";
+  }
   let kind: "extractive" | "assisted" = "extractive";
   // The model may explain reviewed guidance in the user's context. The
   // escalation advice and links are always supplied by the reviewed catalog.
-  if (risk !== "medical" && selector && safeEvidence(entry.en)) {
+  if (
+    id !== "bloating" &&
+    risk !== "medical" &&
+    selector &&
+    safeEvidence(entry.en)
+  ) {
     try {
       const choice = await selector.select(
         query,
