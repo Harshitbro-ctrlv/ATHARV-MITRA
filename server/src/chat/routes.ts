@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import {
+  chatEditRequestSchema,
   chatRequestSchema,
   feedbackSchema,
   renameConversationSchema,
@@ -73,12 +74,17 @@ export function chatRoutes(db: Database) {
     const id = new ObjectId(conversationId);
     const owner = { _id: id, userId };
     let previous: string | undefined;
+    let history: import("./provider").HistoryTurn[] = [];
     if (conversationId) {
       const current = await conversations.findOne(owner, {
-        projection: { turns: { $slice: -1 } },
+        projection: { turns: { $slice: -6 } },
       });
       if (!current) return missing(res);
       previous = current.turns.at(-1)?.text;
+      history = current.turns.flatMap((turn) => [
+        { role: "user" as const, content: turn.text },
+        { role: "assistant" as const, content: turn.answer },
+      ]);
     }
     const result = await answerQuestion(
       text,
@@ -87,6 +93,7 @@ export function chatRoutes(db: Database) {
       selector,
       previous,
       searchWebEvidence,
+      history,
     );
     const now = new Date();
     const turn: StoredTurn = {
@@ -250,7 +257,7 @@ export function chatRoutes(db: Database) {
     "/conversations/:id/turns/:messageId",
     limitAnswers,
     async (req, res) => {
-      const input = chatRequestSchema.pick({ text: true }).safeParse(req.body);
+      const input = chatEditRequestSchema.safeParse(req.body);
       if (!input.success)
         return fail(
           res,
@@ -274,7 +281,12 @@ export function chatRoutes(db: Database) {
           searchEvidence(database, query, original.language, phrase),
         selector,
         item.turns[index - 1]?.text,
-        searchWebEvidence,
+        (query, phrase, topic) =>
+          searchWebEvidence(query, phrase, topic, input.data.refreshResearch),
+        item.turns.slice(Math.max(0, index - 6), index).flatMap((turn) => [
+          { role: "user" as const, content: turn.text },
+          { role: "assistant" as const, content: turn.answer },
+        ]),
       );
       const now = new Date();
       const turn: StoredTurn = {

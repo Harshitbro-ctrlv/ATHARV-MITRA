@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { DOMParser } from "@xmldom/xmldom";
+import { z } from "zod";
 import { reviewedReferences } from "./official-references";
 import { libraryPassageSchema, type LibraryPassage } from "@atharv/contracts";
 import { safeEvidence } from "./safety";
@@ -16,9 +17,19 @@ export type WebResearch = (
   query: string,
   phrase: string | undefined,
   topic: ResearchTopic,
+  refresh?: boolean,
 ) => Promise<LibraryPassage[]>;
 
 export function researchTopic(query: string): ResearchTopic {
+  if (
+    /\b(?:hymns?|mantras?|verses?|suktas?)\b|सूक्त|मंत्र|श्लोक/iu.test(query) &&
+    !/\b(?:modern|current|today|diet plan|exercise plan)\b|आधुनिक/iu.test(query)
+  )
+    return "general";
+  if (
+    /\b(?:dinacharya|ayurvedic daily routine)\b|आयुर्वेदिक दिनचर्या/iu.test(query)
+  )
+    return "combined";
   if (/sleep|insomnia|\u0928\u0940\u0902\u0926/iu.test(query)) {
     if (
       /herbs?|medicinal (?:plants?|planets?)|\u0914\u0937\u0927\u093f|\u091c\u0921\u093c\u0940/iu.test(
@@ -38,7 +49,7 @@ export function researchTopic(query: string): ResearchTopic {
   )
     return "combined";
   if (
-    /\b(?:diet|meal|nutrition|food|eating|vegetarian|vegan)\b|आहार|भोजन|खाना|पोषण|डाइट/iu.test(
+    /\b(?:diet|meal|nutrition|food|eating|vegetarian|vegan|protein|fiber|vitamins?|minerals?|calcium|magnesium|zinc)\b|आहार|भोजन|खाना|पोषण|डाइट|प्रोटीन|फाइबर|विटामिन|कैल्शियम|आयरन/iu.test(
       query,
     )
   )
@@ -55,6 +66,7 @@ export function researchTopic(query: string): ResearchTopic {
     )
   )
     return "health";
+  if (publicSubjects.some(([pattern]) => pattern.test(query))) return "health";
   return "general";
 }
 
@@ -73,37 +85,88 @@ const agent =
 let windowStart = 0,
   requests = 0;
 
-function publicTopic(phrase?: string) {
-  if (
-    !phrase ||
-    !safeEvidence(phrase) ||
-    /[\d@/\\+:]|\b(?:my|me|mine|i am|i have|my name|address|email|phone|password|patient)\b|मेरा|मेरी|मुझे|पता|फ़ोन/iu.test(
-      phrase,
-    )
-  )
-    return "";
-  return (phrase.normalize("NFC").match(/[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu) ?? [])
-    .slice(0, 12)
-    .join(" ")
-    .slice(0, 160);
+// Map the question and retrieval phrase to public subject terms. Never transmit
+// a person's raw question, name, identifiers or conversation to search services.
+const publicSubjects: Array<[RegExp, string]> = [
+  [/\b(?:constipation|kabz)\b|कब्ज/iu, "constipation"],
+  [
+    /\b(?:bloating|intestinal gas|indigestion|acidity|heartburn|acid reflux)\b|एसिडिटी|अपच|गैस/iu,
+    "indigestion",
+  ],
+  [
+    /\b(?:cold|cough|sore throat|khansi)\b|जुकाम|खांसी|खाँसी|गले में खराश/iu,
+    "common cold",
+  ],
+  [/\b(?:headache|migraine)\b|सिरदर्द/iu, "headache"],
+  [/\bashwagandha\b|अश्वगंधा/iu, "ashwagandha"],
+  [/\b(?:turmeric|curcumin)\b|हल्दी/iu, "turmeric"],
+  [/\bchamomile\b/iu, "chamomile"],
+  [/\bvalerian\b/iu, "valerian"],
+  [/\bginger\b|अदरक/iu, "ginger"],
+  [/\btriphala\b|त्रिफला/iu, "triphala"],
+  [/\b(?:giloy|guduchi)\b|गिलोय/iu, "tinospora cordifolia"],
+  [/\bbrahmi\b|ब्राह्मी/iu, "bacopa monnieri"],
+  [
+    /\b(?:stress|anxiety|anxious|overthinking|mental wellness)\b|तनाव|चिंता/iu,
+    "stress management",
+  ],
+  [/\b(?:tulsi|avipattikar)\b|तुलसी|अविपत्तिकर/iu, "herbal supplements"],
+  [/\b(?:wound|cut|scrape|first aid)\b|घाव/iu, "first aid"],
+  [/\b(?:skin|rash|acne|eczema)\b|त्वचा/iu, "skin care"],
+  [/\b(?:mouth|oral|teeth|tooth|gum|dental)\b|दांत|दाँत|मुंह/iu, "oral health"],
+  [/\b(?:leg|knee|joint|muscle)\b/iu, "physical activity"],
+  [/\b(?:fatigue|tired|energy)\b/iu, "fatigue"],
+  [/\b(?:hydration|water|dehydration)\b/iu, "drinking water"],
+  [/\b(?:yoga|meditation|pranayama)\b/iu, "yoga"],
+  [
+    /\b(?:ayurved\w*|traditional medicine|complementary health|herbs?|medicinal plants?)\b/iu,
+    "complementary and integrative health",
+  ],
+];
+
+function researchTerms(
+  query: string,
+  phrase: string | undefined,
+  topic: ResearchTopic,
+) {
+  const combined = query + " " + (phrase ?? "");
+  if (topic === "combined")
+    return ["nutrition healthy eating", "exercise physical activity"];
+  if (topic === "sleep") return ["healthy sleep"];
+  if (topic === "sleep-herbs") return ["healthy sleep", "herbal supplements"];
+  if (topic === "nutrition") {
+    const nutrients: Array<[RegExp, string]> = [
+      [/\bprotein\b|प्रोटीन/iu, "protein"],
+      [/\b(?:dietary fiber|fibre|fiber)\b|फाइबर/iu, "dietary fiber"],
+      [/\bvitamin d\b/iu, "vitamin D"],
+      [/\bvitamin b12\b/iu, "vitamin B12"],
+      [/\bvitamin c\b/iu, "vitamin C"],
+      [/\bcalcium\b|कैल्शियम/iu, "calcium"],
+      [/\biron\b|आयरन/iu, "iron"],
+      [/\bmagnesium\b/iu, "magnesium"],
+      [/\bzinc\b/iu, "zinc"],
+    ];
+    const nutrient = nutrients.find(([pattern]) => pattern.test(combined));
+    if (nutrient && !wantsWellnessPlan(query)) return [nutrient[1]];
+    const diet = /\b(?:vegetarian|vegan)\b/iu.test(combined)
+      ? "vegetarian nutrition"
+      : "nutrition healthy eating";
+    if (/\b(?:protein|fiber|vitamins?|minerals?)\b/iu.test(combined))
+      return [diet, "nutrition"];
+    return [diet];
+  }
+  if (topic === "exercise")
+    return /\byoga\b/iu.test(combined)
+      ? ["exercise physical activity", "yoga"]
+      : ["exercise physical activity"];
+  const subject = publicSubjects.find(([pattern]) => pattern.test(combined));
+  return subject ? [subject[1]] : [];
 }
 
-function publicQuestionTopic(query: string) {
-  const match = query.match(
-    /^(?:what (?:is|are)|who (?:is|was)|explain|define|tell me about|how does|what does)\s+(.+?)\s*[?.!]?$/iu,
-  );
-  return publicTopic(
-    match?.[1]?.replace(
-      /\b(?:in simple words|in detail|in plain language|briefly|please)\b/gi,
-      " ",
-    ),
-  );
-}
-
-async function fetchText(url: URL) {
+async function fetchText(url: URL, maxBytes = 512_000) {
   const response = await fetch(url, {
     redirect: "error",
-    signal: AbortSignal.timeout(9000),
+    signal: AbortSignal.timeout(6000),
     headers: { "User-Agent": agent },
   });
   if (!response.ok || !response.body)
@@ -117,7 +180,7 @@ async function fetchText(url: URL) {
       const { value, done } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 512_000) throw new Error("Online source response too large");
+      if (bytes > maxBytes) throw new Error("Online source response too large");
       text += decoder.decode(value, { stream: true });
     }
     return text + decoder.decode();
@@ -130,7 +193,8 @@ function evidence(
   title: string,
   url: string,
   text: string,
-  provider: "medlineplus",
+  provider: "medlineplus" | "cdc" | "nccih",
+  reviewedDate?: string,
 ): LibraryPassage[] {
   const normalized = text.normalize("NFC").replace(/\s+/gu, " ").trim();
   // Keep only complete, safe sentences from the public source summary.
@@ -166,9 +230,15 @@ function evidence(
       language: "en",
       text: excerpt,
       page: 1,
-      section: "Source: MedlinePlus, National Library of Medicine",
+      section:
+        provider === "medlineplus"
+          ? "Source: MedlinePlus, National Library of Medicine"
+          : provider === "nccih"
+            ? "Source: NIH NCCIH; live fact sheet"
+            : "Source: CDC; public health reference" +
+              (reviewedDate ? " (reviewed " + reviewedDate + ")" : ""),
       webUrl: url,
-      sourceLicense: "public-domain",
+      ...(provider !== "cdc" ? { sourceLicense: "public-domain" } : {}),
     });
     return parsed.success ? [parsed.data] : [];
   });
@@ -179,7 +249,7 @@ function plainHtml(html: string) {
     /<\/?(?:p|li|br|h[1-6]|ul|ol|div)\b[^>]*>/gi,
     " ",
   );
-  const doc = new DOMParser().parseFromString(
+  const doc = new DOMParser({ onError: () => undefined }).parseFromString(
     `<html><body>${spaced}</body></html>`,
     "text/html",
   );
@@ -232,63 +302,311 @@ export function parseMedlinePlus(xml: string) {
   return output;
 }
 
-export const searchWebEvidence: WebResearch = async (query, phrase, topic) => {
+const cdcEntry = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  sourceUrl: z.string(),
+  mediaType: z.literal("HTML"),
+  status: z.literal("Published"),
+  source: z.object({ acronym: z.literal("CDC") }),
+  dateContentReviewed: z.string().nullable().optional(),
+});
+
+function cdcArticleUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "www.cdc.gov" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !/^\/(?:mmwr|museum|nchs|statistics|data|pcd|eid|stacks)\//i.test(
+        url.pathname,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function parseCdcSearch(json: unknown) {
+  const root = z.object({ results: z.array(z.unknown()) }).parse(json);
+  return root.results.slice(0, 10).flatMap((item) => {
+    const parsed = cdcEntry.safeParse(item);
+    return parsed.success && cdcArticleUrl(parsed.data.sourceUrl)
+      ? [parsed.data]
+      : [];
+  });
+}
+
+export function parseCdcContent(
+  json: unknown,
+  article: z.infer<typeof cdcEntry>,
+) {
+  const result = z
+    .object({
+      results: z.object({
+        mediaId: z.number(),
+        sourceUrl: z.string(),
+        content: z.string(),
+      }),
+    })
+    .parse(json).results;
+  if (
+    result.mediaId !== article.id ||
+    result.sourceUrl !== article.sourceUrl ||
+    !cdcArticleUrl(result.sourceUrl)
+  )
+    return [];
+  if (
+    /copyright\s*(?:\u00a9|\(c\)|protected)|all rights reserved/i.test(
+      result.content,
+    )
+  )
+    return [];
+  const doc = new DOMParser({ onError: () => undefined }).parseFromString(
+    "<html><body>" + result.content + "</body></html>",
+    "text/html",
+  );
+  for (const tag of [
+    "script",
+    "style",
+    "nav",
+    "table",
+    "figure",
+    "footer",
+    "aside",
+  ]) {
+    for (const node of Array.from(doc.getElementsByTagName(tag)))
+      node.parentNode?.removeChild(node);
+  }
+  const text = Array.from(doc.getElementsByTagName("p"))
+    .map((node) => node.textContent ?? "")
+    .filter(
+      (paragraph) =>
+        !/suggested citation|age group age sleep|all rights reserved/i.test(
+          paragraph.replace(/\s+/g, " "),
+        ),
+    )
+    .join(" ");
+  const date = article.dateContentReviewed?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  return evidence(
+    "CDC — " + plainHtml(article.name),
+    article.sourceUrl,
+    text,
+    "cdc",
+    date,
+  );
+}
+
+const nccihPages: Record<string, [string, string]> = {
+  ashwagandha: ["Ashwagandha", "ashwagandha"],
+  turmeric: ["Turmeric", "turmeric"],
+  ginger: ["Ginger", "ginger"],
+  chamomile: ["Chamomile", "chamomile"],
+  valerian: ["Valerian", "valerian"],
+  "herbal supplements": ["Safe use of complementary health products", "safety"],
+  "complementary and integrative health": [
+    "Ayurvedic medicine",
+    "ayurvedic-medicine-in-depth",
+  ],
+  "sleep-herbs": [
+    "Sleep disorders and complementary health",
+    "sleep-disorders-and-complementary-health-approaches",
+  ],
+};
+
+export function parseNccihHtml(html: string, title: string, url: string) {
+  const doc = new DOMParser({ onError: () => undefined }).parseFromString(
+    html,
+    "text/html",
+  );
+  for (const tag of ["script", "style", "nav", "footer", "aside", "figure"]) {
+    for (const node of Array.from(doc.getElementsByTagName(tag)))
+      node.parentNode?.removeChild(node);
+  }
+  const sections: Record<string, string[]> = {
+    knowledge: [],
+    safety: [],
+    research: [],
+  };
+  let section: keyof typeof sections | undefined;
+  let sectionLevel = 7;
+  for (const element of Array.from(doc.getElementsByTagName("*"))) {
+    const tag = element.tagName.toLowerCase();
+    if (/^h[1-6]$/.test(tag)) {
+      const text = element.textContent?.trim() ?? "";
+      const level = Number(tag.slice(1));
+      const next = /how much do we know/i.test(text)
+        ? "knowledge"
+        : /what do we know about (?:the )?safety|what about safety/i.test(text)
+          ? "safety"
+          : /what have we learned|what do we know about the usefulness/i.test(
+                text,
+              )
+            ? "research"
+            : undefined;
+      if (next || level <= sectionLevel) {
+        section = next;
+        sectionLevel = level;
+      }
+    }
+    if (section && (tag === "p" || tag === "li")) {
+      const text = element.textContent?.trim();
+      if (text) sections[section].push(text);
+    }
+  }
+  return evidence(
+    "NIH NCCIH — " + title,
+    url,
+    [...sections.knowledge, ...sections.safety, ...sections.research].join(" "),
+    "nccih",
+  );
+}
+
+async function nccih(term: string) {
+  const page = nccihPages[term];
+  if (!page || !permitRequest()) return [];
+  const [title, slug] = page;
+  const url = new URL("https://www.nccih.nih.gov/health/" + slug);
+  return parseNccihHtml(await fetchText(url, 1_000_000), title, url.href);
+}
+
+function permitRequest() {
+  if (Date.now() - windowStart >= 60000) {
+    windowStart = Date.now();
+    requests = 0;
+  }
+  if (requests >= 40) return false;
+  requests++;
+  return true;
+}
+
+async function medline(term: string, plan: boolean) {
+  if (!permitRequest()) return [];
+  const url = new URL("https://wsearch.nlm.nih.gov/ws/query");
+  url.search = new URLSearchParams({
+    db: "healthTopics",
+    term,
+    retmax: "5",
+    rettype: "brief",
+    tool: "AtharvMitra",
+  }).toString();
+  const sources = parseMedlinePlus(await fetchText(url)).filter((source) =>
+    relevantTitle(source.title, term),
+  );
+  return plan
+    ? sources.filter(
+        (source) =>
+          !/\b(?:child\w*|teen\w*|infant\w*|toddler\w*|bab(?:y|ies)|adolescen\w*|older adults?|senior\w*|pregnan\w*|breastfeed\w*)\b/i.test(
+            source.title,
+          ) && safeEvidence(source.title),
+      )
+    : sources;
+}
+
+function relevantTitle(title: string, term: string) {
+  if (/^vitamin (?:d|c|b12)$/i.test(term))
+    return title.toLowerCase().includes(term.toLowerCase());
+  const words = term
+    .toLowerCase()
+    .split(" ")
+    .filter(
+      (word) => !["a", "and", "healthy", "health", "general"].includes(word),
+    );
+  if (term === "nutrition healthy eating" || term === "vegetarian nutrition")
+    words.push("diet", "food", "vegetarian");
+  if (term.includes("physical activity")) words.push("exercise", "fitness");
+  if (term === "oral health") words.push("dental", "teeth", "gum", "tooth");
+  if (term === "herbal supplements") words.push("herbs", "botanical");
+  return words.some((word) => title.toLowerCase().includes(word));
+}
+
+async function cdc(term: string, plan: boolean) {
+  if (!permitRequest()) return [];
+  const url = new URL("https://tools.cdc.gov/api/v2/resources/media");
+  url.search = new URLSearchParams({
+    q: term,
+    mediatypes: "HTML",
+    languageisocode: "eng",
+    sourceacronym: "CDC",
+    max: "10",
+  }).toString();
+  const article = parseCdcSearch(JSON.parse(await fetchText(url))).find(
+    (item) =>
+      relevantTitle(item.name, term) &&
+      safeEvidence(item.name) &&
+      (!plan ||
+        !/\b(?:children|childhood|teen\w*|infant\w*|older adults?|pregnan\w*)\b/i.test(
+          item.name,
+        )),
+  );
+  if (!article || !permitRequest()) return [];
+  const contentUrl = new URL(
+    "https://tools.cdc.gov/api/v2/resources/media/" +
+      article.id +
+      "/syndicate.json",
+  );
+  return parseCdcContent(JSON.parse(await fetchText(contentUrl)), article);
+}
+
+const pending = new Map<string, Promise<LibraryPassage[]>>();
+
+export const searchWebEvidence: WebResearch = async (
+  query,
+  phrase,
+  topic,
+  refresh = false,
+) => {
   if (process.env.WEB_RESEARCH_ENABLED === "false" || topic === "general")
     return [];
   const reviewed = reviewedReferences(topic, query).filter((source) =>
     safeEvidence(source.text),
   );
-  if (["combined", "sleep", "sleep-herbs"].includes(topic)) return reviewed;
   const plan = wantsWellnessPlan(query);
-  const term =
-    topic === "nutrition" && plan
-      ? /\b(?:vegetarian|vegan)\b|शाकाहारी/iu.test(query)
-        ? "vegetarian nutrition"
-        : "nutrition healthy eating"
-      : topic === "exercise" && plan
-        ? "exercise physical activity"
-        : publicTopic(phrase) ||
-          publicQuestionTopic(query) ||
-          (topic === "nutrition"
-            ? "nutrition healthy eating"
-            : topic === "exercise"
-              ? "exercise physical activity"
-              : "");
-  if (!term) return reviewed;
-  const key = `${topic}:${plan}:${term.toLowerCase()}`;
+  const terms = researchTerms(query, phrase, topic);
+  if (!terms.length) return reviewed;
+  const key = JSON.stringify([topic, plan, terms]);
   const cached = cache.get(key);
-  if (cached && cached.expires > Date.now())
-    return [...reviewed, ...cached.sources].slice(0, 5);
-  if (Date.now() - windowStart >= 60000) {
-    windowStart = Date.now();
-    requests = 0;
-  }
-  if (requests >= 40) return reviewed;
-  requests++;
-  let sources: LibraryPassage[];
-  try {
-    const url = new URL("https://wsearch.nlm.nih.gov/ws/query");
-    url.search = new URLSearchParams({
-      db: "healthTopics",
-      term,
-      retmax: "5",
-      rettype: "brief",
-      tool: "AtharvMitra",
-    }).toString();
-    sources = parseMedlinePlus(await fetchText(url));
-    if (plan) {
-      sources = sources.filter(
-        (source) =>
-          !/\b(?:child\w*|teen\w*|infant\w*|toddler\w*|bab(?:y|ies)|adolescen\w*|older adults?|senior\w*|pregnan\w*|breastfeed\w*)\b/i.test(
-            source.title,
-          ) && safeEvidence(source.title),
+  if (!refresh && cached && cached.expires > Date.now())
+    return [...reviewed, ...cached.sources].slice(0, 7);
+  let running = pending.get(key);
+  if (!running) {
+    running = (async () => {
+      const results = await Promise.allSettled([
+        ...terms.map((term) => medline(term, plan)),
+        cdc(
+          topic === "combined" || topic === "exercise"
+            ? "physical activity"
+            : topic.startsWith("sleep")
+              ? "sleep"
+              : terms[0],
+          plan,
+        ),
+        nccih(topic === "sleep-herbs" ? "sleep-herbs" : terms[0]),
+      ]);
+      // Interleave results so a single search cannot consume all available slots.
+      const groups = results.map((result) =>
+        result.status === "fulfilled" ? result.value : [],
       );
-    }
-    sources = sources.slice(0, 5);
-  } catch {
-    return reviewed;
+      const unique = new Map<string, LibraryPassage>();
+      for (let index = 0; index < 3; index++) {
+        for (const group of groups) {
+          const source = group[index];
+          if (source && !unique.has(source.webUrl ?? source.id))
+            unique.set(source.webUrl ?? source.id, source);
+        }
+      }
+      const sources = [...unique.values()].slice(0, 5);
+      if (sources.length) {
+        if (cache.size >= 100) cache.delete(cache.keys().next().value!);
+        cache.set(key, { expires: Date.now() + 60 * 60 * 1000, sources });
+      }
+      return sources;
+    })().finally(() => pending.delete(key));
+    pending.set(key, running);
   }
-  if (cache.size >= 100) cache.delete(cache.keys().next().value!);
-  cache.set(key, { expires: Date.now() + 12 * 60 * 60 * 1000, sources });
-  return [...reviewed, ...sources].slice(0, 5);
+  const live = await running;
+  return [...reviewed, ...live].slice(0, 7);
 };

@@ -62,19 +62,24 @@ type ReaderConversationProps = {
 };
 const startingPoints = [
   {
-    label: "Water in the hymns",
-    en: "How do the hymns describe water?",
-    hi: "सूक्तों में जल का वर्णन कैसे किया गया है?",
+    label: "Daily Ayurvedic routine",
+    en: "Create a simple Ayurvedic daily routine and balanced meal plan.",
+    hi: "एक सरल आयुर्वेदिक दिनचर्या और संतुलित आहार योजना बनाइए।",
   },
   {
-    label: "The natural world",
-    en: "What images of the natural world appear in the Atharvaveda?",
-    hi: "अथर्ववेद में प्रकृति के कौन से चित्र मिलते हैं?",
+    label: "Digestive wellbeing",
+    en: "What general self-care habits can help with occasional constipation?",
+    hi: "कभी-कभी होने वाले कब्ज में सामान्य देखभाल के कौन से उपाय मदद कर सकते हैं?",
   },
   {
-    label: "Words for peace",
-    en: "Which passages speak about peace?",
-    hi: "किन अंशों में शांति का उल्लेख है?",
+    label: "Yoga and exercise plan",
+    en: "Build a beginner yoga and exercise routine for a healthy adult.",
+    hi: "स्वस्थ वयस्क के लिए शुरुआती योग और व्यायाम की योजना बनाइए।",
+  },
+  {
+    label: "Mental wellbeing",
+    en: "I've been feeling stressed and overthinking lately. Can we talk?",
+    hi: "मुझे हाल ही में तनाव और अधिक चिंता महसूस हो रही है। क्या हम बात कर सकते हैं?",
   },
 ];
 
@@ -462,7 +467,11 @@ export default function ReaderConversation({
     if (!text || text === turn.text) return;
     await regenerate(turn, text);
   }
-  async function regenerate(turn: ChatTurn, text = turn.text) {
+  async function regenerate(
+    turn: ChatTurn,
+    text = turn.text,
+    refreshResearch = false,
+  ) {
     if (!conversation || busy) return;
     setBusy(true);
     setEditError("");
@@ -476,7 +485,7 @@ export default function ReaderConversation({
             encodeURIComponent(turn.id),
           "PATCH",
           chatResultSchema,
-          { text },
+          { text, ...(refreshResearch ? { refreshResearch } : {}) },
           token,
         ),
       );
@@ -495,7 +504,7 @@ export default function ReaderConversation({
         ),
       );
       setPromptEdit(undefined);
-      setReceipt("Prompt updated.");
+      setReceipt(refreshResearch ? "Answer refreshed." : "Prompt updated.");
       setReload((value) => value + 1);
     } catch (error) {
       (promptEdit ? setEditError : setError)(
@@ -854,14 +863,13 @@ export default function ReaderConversation({
                             : "Source-grounded answer"}
                       </p>
                     )}
-                    <div className="rd-answer" lang={turn.language}>
-                      {turn.kind === "assisted" ? (
-                        <Suspense fallback={<p>{turn.answer}</p>}>
-                          <Answer text={turn.answer} />
-                        </Suspense>
-                      ) : (
-                        <p>{turn.answer}</p>
-                      )}
+                    <div
+                      className={`rd-answer ${turn.kind === "emergency" || turn.kind === "medical" ? "rd-answer-alert" : ""}`}
+                      lang={turn.language}
+                    >
+                      <Suspense fallback={<p>{turn.answer}</p>}>
+                        <Answer text={turn.answer} />
+                      </Suspense>
                     </div>
                     {turn.sources.length > 0 && (
                       <details className="rd-citations">
@@ -983,17 +991,16 @@ export default function ReaderConversation({
                           >
                             <RotateCw size={17} aria-hidden="true" /> Retry
                           </button>
-                          <a
-                            href={
-                              "https://www.google.com/search?q=" +
-                              encodeURIComponent(turn.text)
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void regenerate(turn, turn.text, true)
                             }
-                            target="_blank"
-                            rel="noopener noreferrer"
                           >
                             <Globe size={17} aria-hidden="true" /> Search the
                             web
-                          </a>
+                          </button>
                         </div>
                       </details>
                     </div>

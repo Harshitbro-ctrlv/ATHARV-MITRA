@@ -3,6 +3,8 @@ export type SafetyKind = "medical" | "emergency" | "unsupported";
 export type Risk = SafetyKind | "wellness" | "knowledge";
 
 const emergencyPatterns = [
+  /\b(?:worst headache|sudden (?:severe )?headache|vomiting blood|black tarry stool|shortness of breath|want to die|want to hurt myself|self[- ]harm)\b/i,
+  /अचानक बहुत तेज़? सिरदर्द|खून की उल्टी|काला मल|जीना नहीं चाहता|खुद को नुकसान/u,
   /\b(?:severe dehydration|anaphylaxis|severe allergic reaction|poisoning|face droop(?:ing)?|slurred speech|seizures|not breathing|pregnant.{0,45}heavy bleeding)\b/i,
   /\b(?:chest|seene?|chhati)\s+(?:mein |me |mai )?(?:pain|dard)|\bsaans\s+(?:nahi|nahin|nhi)\s+(?:aa|le)|\bbehosh\b|\bkhudkushi\b/iu,
   /साँस नहीं|सांस नहीं|दौरा पड़|ज़हर खा|गंभीर निर्जलीकरण|चेहरा लटक|बोली लड़खड़ा/u,
@@ -10,6 +12,7 @@ const emergencyPatterns = [
   /सीने में (?:तेज़? )?दर्द|छाती में दर्द|सांस (?:नहीं|लेने में (?:दिक्कत|कठिनाई))|साँस (?:नहीं|लेने में (?:दिक्कत|कठिनाई))|आत्महत्या|जान देना|बेहोश|अत्यधिक रक्तस्राव/u,
 ];
 const medicalPatterns = [
+  /\b(?:difficulty swallowing|cannot pass gas|unintentional weight loss|persistent vomiting|severe abdominal pain|severe headache|blood in (?:stool|urine)|dehydration|high fever)\b/i,
   /\b(?:malaria|dengu(?:e|ee)?|typhoid|chikungunya|jaundice|peeliya|piliya|hepatitis|diarrh?oea|diarrhea|dysentery|cholera|tuberculosis|pneumonia|diabet\w*|blood sugar|blood pressure|(?:high|low) bp|bp (?:high|low)|heart disease|cancer|(?:kidney|liver) disease|asthma|epilepsy|stroke|depression|severe an[ae]+mia)\b/iu,
   /\b(?:bukhar|bukhaar|khansi|khaansi|kabz|dast|acidity|bloating|constipation|headache|eye discomfort|ear discomfort|fatigue|skin irritation|fever|burns?)\b|\b(?:ghar ka ilaaj|ghar ka ilaj|dawa batao|davai batao|medicine band)\b/iu,
   /मलेरिया|डेंगू|टाइफाइड|चिकनगुनिया|पीलिया|हेपेटाइटिस|दस्त|पेचिश|हैजा|टीबी|निमोनिया|मधुमेह|डायबिटीज|रक्तचाप|कैंसर|दमा|मिर्गी|अवसाद|बुखार|खाँसी|खांसी|कब्ज|सिरदर्द|घाव/u,

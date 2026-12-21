@@ -1,6 +1,7 @@
 import type { ChatTurn, LibraryPassage } from "@atharv/contracts";
 import { resolveCitations } from "../rag/passages";
-import type { EvidenceSelector } from "./provider";
+import type { EvidenceSelector, HistoryTurn } from "./provider";
+import { reviewedWellnessAnswer } from "./ayurveda-catalog";
 import {
   classifyRequest,
   needsIndividualPlanReview,
@@ -27,14 +28,47 @@ export async function answerQuestion(
   selector?: EvidenceSelector,
   previousQuestion?: string,
   research?: WebResearch,
+  history: HistoryTurn[] = [],
 ): Promise<Answer> {
   const followUp =
-    /^(?:tell me more|what else|explain (?:it|that|this)|go on|can you elaborate|(?:what|how) about (?:it|that|this)|(?:can|should) i (?:do|try|use) (?:it|that|this)|aur batao|iska |uska |और बताइए|और बताओ|इसे समझा|इसके लिए)/iu.test(
+    /^(?:make (?:it|that|the plan) |adjust (?:it|that)|change (?:it|that)|what about |and for |tell me more|what else|explain (?:it|that|this)|go on|can you elaborate|(?:what|how) about (?:it|that|this)|(?:can|should) i (?:do|try|use) (?:it|that|this)|aur batao|iska |uska |और बताइए|और बताओ|इसे समझा|इसके लिए)/iu.test(
       query,
     );
+  const earlierQuestion = history
+    .filter((turn) => turn.role === "user")
+    .map((turn) => turn.content)
+    .reverse()
+    .find((text) => wantsWellnessPlan(text));
+  const contextQuestion =
+    previousQuestion && wantsWellnessPlan(previousQuestion)
+      ? previousQuestion
+      : (earlierQuestion ?? previousQuestion);
+  const newSubject =
+    /^(?:what about|how about|and for)\s+/iu.test(query) &&
+    researchTopic(query) !== "general" &&
+    !/\b(?:vegetarian|vegan|beginner|my age)\b/iu.test(query);
   const searchQuery =
-    followUp && previousQuestion ? previousQuestion + "\n" + query : query;
+    followUp && previousQuestion && !newSubject
+      ? [...new Set([contextQuestion, previousQuestion, query])]
+          .filter(Boolean)
+          .join("\n")
+      : query;
   const risk = classifyRequest(searchQuery);
+  if (
+    research &&
+    process.env.WEB_RESEARCH_ENABLED !== "false" &&
+    (!wantsWellnessPlan(searchQuery) || risk === "medical")
+  ) {
+    const reviewed = await reviewedWellnessAnswer(
+      searchQuery,
+      language,
+      selector,
+      history,
+      research,
+      retrieve,
+    );
+    if (reviewed) return reviewed;
+  }
   if (risk !== "knowledge" && risk !== "wellness")
     return { kind: risk, answer: safetyReply(risk, language), sources: [] };
   const plan = wantsWellnessPlan(searchQuery);
@@ -83,20 +117,23 @@ export async function answerQuestion(
     sources: [],
   };
   let usedWeb = false;
+  let attemptedWeb = false;
   const eligible = (items: LibraryPassage[]) =>
-    items.filter((p) => p.text.trim() && safeEvidence(p.text)).slice(0, 5);
+    items.filter((p) => p.text.trim() && safeEvidence(p.text)).slice(0, 7);
   async function online() {
-    usedWeb = true;
+    attemptedWeb = true;
     if (!research) return [];
     const topic = researchTopic(searchQuery);
     try {
-      return eligible(
+      const sources = eligible(
         await research(
           searchQuery,
           searchPhrase,
           topic === "general" && risk === "wellness" ? "health" : topic,
         ),
       );
+      usedWeb = sources.length > 0;
+      return sources;
     } catch {
       abstention.answer =
         language === "hi"
@@ -105,16 +142,33 @@ export async function answerQuestion(
       return [];
     }
   }
-  // A personalized general plan uses contemporary public health evidence.
-  let passages =
-    modern && research
-      ? await online()
-      : eligible(await retrieve(searchQuery, searchPhrase));
-  if (modern && research && historicalQuestion) {
-    const historical = eligible(
-      await retrieve(searchQuery, searchPhrase).catch(() => []),
-    );
-    passages = [...passages.slice(0, 3), ...historical.slice(0, 2)];
+  // Search the approved library and official online providers concurrently for
+  // wellness topics. Reserve room for both historical and contemporary evidence.
+  let passages: LibraryPassage[];
+  if (research && topic !== "general") {
+    const [documents, web] = await Promise.all([
+      retrieve(searchQuery, searchPhrase)
+        .then(eligible)
+        .catch(() => []),
+      online(),
+    ]);
+    const historical = documents.filter((source) => !source.webUrl);
+    const contemporary = modern
+      ? web
+      : [
+          ...web.filter((source) => source.editionId !== "online-reviewed"),
+          ...web.filter((source) => source.editionId === "online-reviewed"),
+        ];
+    const merged =
+      modern || !historicalQuestion
+        ? [...contemporary.slice(0, 7), ...historical.slice(0, 2)]
+        : [...historical.slice(0, 3), ...contemporary.slice(0, 5)];
+    passages = [
+      ...new Map(merged.map((source) => [source.id, source])).values(),
+    ];
+    if (plan && !web.length) return abstention;
+  } else {
+    passages = eligible(await retrieve(searchQuery, searchPhrase));
   }
   const earth = /\bmother earth\b/iu.test(searchQuery);
   if (earth && research) {
@@ -144,7 +198,7 @@ export async function answerQuestion(
         sources: [direct],
       };
   }
-  if (!passages.length && !usedWeb && research) passages = await online();
+  if (!passages.length && !attemptedWeb && research) passages = await online();
   if (!passages.length) return abstention;
   const firstReference = () => [
     { source: passages[0], quote: passages[0].text.slice(0, 650).trimEnd() },
@@ -160,14 +214,21 @@ export async function answerQuestion(
         language,
         passages,
         plan && usedWeb,
+        history,
       );
-      if (choice.kind === "insufficient" && !usedWeb && research) {
+      if (choice.kind === "insufficient" && !attemptedWeb && research) {
         passages = await online();
         if (!passages.length) return abstention;
-        choice = await selector.select(searchQuery, language, passages, false);
+        choice = await selector.select(
+          searchQuery,
+          language,
+          passages,
+          false,
+          history,
+        );
       }
     } catch {
-      if (!usedWeb && research) passages = await online();
+      if (!attemptedWeb && research) passages = await online();
       if ((!usedWeb && !research) || !passages.length) return abstention;
       choice = undefined;
       evidence = firstReference();
@@ -207,10 +268,10 @@ export async function answerQuestion(
     try {
       if (
         !safeEvidence(explanation) ||
-        /[\[\]<>#]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+(?:\d+|[ivxlcdm]+)\b/iu.test(
+        /[[\]<>]|https?:|www\.|\b(?:page|verse|mantra|chapter|hymn)\s+(?:\d+|[ivxlcdm]+)\b/iu.test(
           explanation,
         ) ||
-        (!usedWeb && /[\p{N}\n]/u.test(explanation)) ||
+        (!usedWeb && /\p{N}/u.test(explanation)) ||
         (usedWeb &&
           (explanation.match(/\p{N}+/gu) ?? []).some(
             (number) =>
@@ -236,6 +297,40 @@ export async function answerQuestion(
   const reviewed = passages.filter(
     (source) => source.editionId === "online-reviewed",
   );
+  function withOnlineReferences(answer: Answer): Answer {
+    const candidates = passages.filter(
+      (source) =>
+        (source.editionId === "online-medlineplus" ||
+          source.editionId === "online-cdc" ||
+          source.editionId === "online-nccih") &&
+        !answer.sources.some((existing) => existing.webUrl === source.webUrl),
+    );
+    const extra = candidates
+      .filter(
+        (source, index) =>
+          candidates.findIndex(
+            (item) => item.editionId === source.editionId,
+          ) === index,
+      )
+      .slice(0, 2);
+    const sources = [...answer.sources, ...extra];
+    let content = answer.answer;
+    if (extra.length) {
+      content +=
+        (language === "hi"
+          ? "\n\n### अतिरिक्त ऑनलाइन संदर्भ\n\n"
+          : "\n\n### Further online references\n\n") +
+        extra
+          .map((source) => "[" + source.title + "](" + source.webUrl + ")")
+          .join("\n\n");
+    }
+    if (sources.some((source) => source.editionId === "online-cdc"))
+      content +=
+        language === "hi"
+          ? "\n\nCDC सामग्री का उपयोग या लिंक CDC या अमेरिकी सरकार के समर्थन का संकेत नहीं है।"
+          : "\n\nUse of CDC material and links does not imply endorsement by CDC or the U.S. Government.";
+    return { ...answer, answer: content, sources };
+  }
   if (
     modern &&
     usedWeb &&
@@ -251,6 +346,12 @@ export async function answerQuestion(
         !["official-who-diet", "official-who-activity"].every((id) =>
           evidence.some(({ source }) => source.id === id),
         )) ||
+      (plan &&
+        historicalQuestion &&
+        reviewed.some((source) => source.id === "official-ayush-routine") &&
+        !evidence.some(
+          ({ source }) => source.id === "official-ayush-routine",
+        )) ||
       (topic === "sleep" &&
         !evidence.some(({ source }) => source.id === "official-nlm-sleep")) ||
       (topic === "sleep-herbs" &&
@@ -261,7 +362,7 @@ export async function answerQuestion(
         !source.webUrl && /sleep|slumber|rest.*dawn/iu.test(source.text),
     );
     const references = reviewed
-      .map((source) => source.title + "\n" + source.webUrl)
+      .map((source) => "[" + source.title + "](" + source.webUrl + ")")
       .join("\n\n");
     let direct = reviewed.map((source) => source.text).join("\n\n");
     if (plan) {
@@ -288,7 +389,24 @@ export async function answerQuestion(
         (language === "hi"
           ? "स्वस्थ वयस्क के लिए एक सरल शुरुआती दिनचर्या। अपनी पसंद के अनुसार भोजन और गतिविधि चुनें।\n\n"
           : "A simple starting routine for a healthy adult. Adjust the meals and activity to your preferences.\n\n") +
-        lines.join("\n\n");
+        (language === "hi"
+          ? "| समय | दिनचर्या |\n| --- | --- |\n"
+          : "| Time | Routine |\n| --- | --- |\n") +
+        lines
+          .flatMap((line) =>
+            line.split(/(?<=\.|।) (?=[A-Z]|दोपहर:|नाश्ते|रात:)/u),
+          )
+          .map((line) => {
+            const separator = line.indexOf(":");
+            return separator > 0
+              ? "| " +
+                  line.slice(0, separator + 1) +
+                  " | " +
+                  line.slice(separator + 1).trim() +
+                  " |"
+              : "| | " + line + " |";
+          })
+          .join("\n");
     }
     if (topic === "sleep" && (historicalQuestion || language === "hi"))
       direct =
@@ -305,7 +423,7 @@ export async function answerQuestion(
         language === "hi"
           ? "नींद के लिए कैमोमाइल और वेलेरियन पर अध्ययन हुए हैं, लेकिन विश्वसनीय लाभ स्थापित नहीं हुआ है। वेलेरियन की दीर्घकालिक सुरक्षा अनिश्चित है। नियमित सोने-जागने का समय और शांत, अंधेरा कमरा उपयोगी शुरुआती कदम हैं।"
           : "Chamomile and valerian have been studied for sleep, but reliable benefit has not been established. Valerian's long-term safety is uncertain. Historical references to herbs do not establish their modern effectiveness. Regular sleep and wake times and a quiet dark bedroom are practical starting points.";
-    return {
+    return withOnlineReferences({
       kind: "extractive",
       answer:
         direct +
@@ -323,7 +441,7 @@ export async function answerQuestion(
           ? historical.slice(0, 1)
           : []),
       ],
-    };
+    });
   }
   if (plan && usedWeb && !explanation) kind = "extractive";
   const intro = language === "hi" ? "स्रोत का मूल अंश" : "From the source";
@@ -360,5 +478,5 @@ export async function answerQuestion(
       language === "hi"
         ? "\n\nयह ऐतिहासिक सामग्री है। स्वास्थ्य संबंधी सलाह के लिए योग्य स्वास्थ्य पेशेवर से संपर्क करें।"
         : "\n\nThis passage describes a historical view. For personal health advice, consult a qualified healthcare professional.";
-  return { kind, answer, sources };
+  return withOnlineReferences({ kind, answer, sources });
 }

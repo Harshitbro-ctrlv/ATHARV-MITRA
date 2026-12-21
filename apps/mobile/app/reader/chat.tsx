@@ -9,7 +9,6 @@ import {
   Modal,
   TextInput,
   ScrollView,
-  Linking,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -166,9 +165,9 @@ function Turn({
     "/turns/" +
     encodeURIComponent(turn.id);
   const regenerate = useMutation({
-    mutationFn: (text: string) =>
-      request(turnPath, "PATCH", chatResultSchema, { text }),
-    onSuccess: (result, text) => {
+    mutationFn: (input: { text: string; refreshResearch?: boolean }) =>
+      request(turnPath, "PATCH", chatResultSchema, input),
+    onSuccess: (result, { text, refreshResearch }) => {
       cache.setQueryData<ConversationDetail>(
         ["conversation", id],
         (current) =>
@@ -189,6 +188,8 @@ function Turn({
           },
       );
       setEdit(null);
+      if (refreshResearch)
+        onNotice(t("Answer refreshed", "उत्तर फिर से तैयार किया गया"));
       void cache.invalidateQueries({ queryKey: ["history"] });
     },
   });
@@ -210,12 +211,6 @@ function Turn({
   const answerCopy = useCopyFeedback(copyError, () =>
     onNotice(t("Answer copied", "उत्तर कॉपी किया")),
   );
-  const searchWeb = useMutation({
-    mutationFn: () =>
-      Linking.openURL(
-        "https://www.google.com/search?q=" + encodeURIComponent(turn.text),
-      ),
-  });
   const feedback = useMutation({
     mutationFn: (rating: "up" | "down") =>
       request("/feedback", "POST", emptyResultSchema, {
@@ -273,7 +268,21 @@ function Turn({
           ATHARV-MITRA
         </Text>
       </View>
-      <MarkdownText content={turn.answer} plain={turn.kind !== "assisted"} />
+      <View
+        style={
+          turn.kind === "medical" || turn.kind === "emergency"
+            ? {
+                backgroundColor: colors.warningBg,
+                borderLeftWidth: 3,
+                borderLeftColor: colors.warningText,
+                borderRadius: 10,
+                padding: 12,
+              }
+            : undefined
+        }
+      >
+        <MarkdownText content={turn.answer} />
+      </View>
       {turn.sources.length > 0 && (
         <Action
           quiet
@@ -348,15 +357,16 @@ function Turn({
             label={t("Retry", "फिर प्रयास करें")}
             onPress={() => {
               setActions(undefined);
-              regenerate.mutate(turn.text);
+              regenerate.mutate({ text: turn.text });
             }}
           />
           <MenuAction
             icon="globe"
+            disabled={updating}
             label={t("Search the web", "वेब पर खोजें")}
             onPress={() => {
               setActions(undefined);
-              searchWeb.mutate();
+              regenerate.mutate({ text: turn.text, refreshResearch: true });
             }}
           />
         </AnchoredChatMenu>
@@ -404,7 +414,7 @@ function Turn({
                   disabled={
                     updating || !edit.trim() || edit.trim() === turn.text
                   }
-                  onPress={() => regenerate.mutate(edit.trim())}
+                  onPress={() => regenerate.mutate({ text: edit.trim() })}
                 />
                 <Action
                   quiet
@@ -423,8 +433,7 @@ function Turn({
           promptCopy.error ||
           answerCopy.error ||
           (!edit && regenerate.error) ||
-          branch.error ||
-          searchWeb.error
+          branch.error
         }
       />
     </View>

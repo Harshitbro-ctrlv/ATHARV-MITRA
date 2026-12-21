@@ -7,6 +7,11 @@ export const chatRequestSchema = z.strictObject({
   language: z.enum(["en", "hi"]).optional(),
   conversationId: mongoId.optional(),
 });
+export const chatEditRequestSchema = chatRequestSchema
+  .pick({ text: true })
+  .extend({
+    refreshResearch: z.boolean().optional(),
+  });
 export const chatKindSchema = z.enum([
   "extractive",
   "assisted",

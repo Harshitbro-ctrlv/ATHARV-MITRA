@@ -189,6 +189,49 @@ test("configured selector sends only evidence and uses typed provider output", a
   assert.equal((await provider.select("water", "en", [source])).kind, "quote");
 });
 
+test("Gemini retries one temporary overload within the same request deadline", async (t) => {
+  const provider = configuredSelector({
+    AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "test-only",
+    GEMINI_CHAT_MODEL: "gemini-test",
+  });
+  assert.ok(provider);
+  let attempts = 0;
+  let firstSignal: AbortSignal | null | undefined;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, options: RequestInit) => {
+      attempts++;
+      if (attempts === 1) {
+        firstSignal = options.signal;
+        return new Response(null, { status: 503 });
+      }
+      assert.equal(options.signal, firstSignal);
+      return Response.json({
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    kind: "quote",
+                    id: source.id,
+                    quote: source.text,
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      });
+    },
+  );
+  assert.equal((await provider.select("water", "en", [source])).kind, "quote");
+  assert.equal(attempts, 2);
+});
+
 test(
   "MongoDB chat routes scope history, edits, feedback and deletion to the owner",
   { skip: !process.env.TEST_MONGODB_URI },

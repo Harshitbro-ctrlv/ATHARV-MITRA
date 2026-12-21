@@ -1,12 +1,14 @@
+import { isApprovedSourceUrl } from "@atharv/contracts";
 import { Fragment, type ReactNode } from "react";
-import { Platform, Text, View } from "react-native";
+import { Linking, Platform, ScrollView, Text, View } from "react-native";
 import { useTheme, type Colors } from "./ui";
 
 const monoFont = Platform.select({ ios: "Menlo", android: "monospace" });
 
 function renderInline(text: string, colors: Colors): ReactNode[] {
   const parts: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+  const pattern =
+    /(\[[^\]]+\]\(https:\/\/[^\s)]+\)|https:\/\/[^\s<>()]+|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -18,7 +20,28 @@ function renderInline(text: string, colors: Colors): ReactNode[] {
       );
     }
     const token = match[0];
-    if (token.startsWith("**") && token.endsWith("**")) {
+    const link = /^\[([^\]]+)\]\((https:\/\/[^\s)]+)\)$/.exec(token);
+    if (link || token.startsWith("https://")) {
+      const href = link?.[2] ?? token;
+      if (
+        !isApprovedSourceUrl(href) &&
+        href !== "https://creativecommons.org/licenses/by-sa/4.0/"
+      ) {
+        parts.push(<Fragment key={key++}>{link?.[1] ?? token}</Fragment>);
+        lastIndex = match.index + token.length;
+        continue;
+      }
+      parts.push(
+        <Text
+          key={key++}
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(href).catch(() => undefined)}
+          style={{ color: colors.accent, textDecorationLine: "underline" }}
+        >
+          {link?.[1] ?? token}
+        </Text>,
+      );
+    } else if (token.startsWith("**") && token.endsWith("**")) {
       parts.push(
         <Text key={key++} style={{ fontWeight: "700", color: colors.text }}>
           {token.slice(2, -2)}
@@ -59,7 +82,25 @@ type Block =
   | { type: "heading"; level: number; content: string }
   | { type: "quote"; content: string }
   | { type: "bullet"; marker: string; content: string }
+  | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "paragraph"; content: string };
+
+function splitRow(row: string) {
+  return row
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+function isTable(lines: string[], index: number) {
+  return (
+    lines[index].includes("|") &&
+    !!lines[index + 1] &&
+    splitRow(lines[index + 1]).length > 1 &&
+    splitRow(lines[index + 1]).every((cell) => /^:?-{3,}:?$/.test(cell))
+  );
+}
 
 function parseBlocks(source: string): Block[] {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
@@ -72,6 +113,17 @@ function parseBlocks(source: string): Block[] {
 
     if (!trimmed) {
       i++;
+      continue;
+    }
+
+    if (isTable(lines, i)) {
+      const headers = splitRow(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        rows.push(splitRow(lines[i++]));
+      }
+      blocks.push({ type: "table", headers, rows });
       continue;
     }
 
@@ -130,6 +182,7 @@ function parseBlocks(source: string): Block[] {
       !lines[i].trim().startsWith("```") &&
       !/^(#{1,3})\s+/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith("> ") &&
+      !isTable(lines, i) &&
       !/^([-*•]|\d+\.)\s+/.test(lines[i].trim())
     ) {
       paraLines.push(lines[i].trim());
@@ -165,6 +218,50 @@ export function MarkdownText({
   return (
     <View style={{ gap: 10 }}>
       {blocks.map((block, index) => {
+        if (block.type === "table") {
+          return (
+            <ScrollView
+              horizontal
+              key={index}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.line,
+                borderRadius: 12,
+              }}
+            >
+              <View>
+                {[block.headers, ...block.rows].map((row, rowIndex) => (
+                  <View
+                    key={rowIndex}
+                    style={{
+                      flexDirection: "row",
+                      backgroundColor:
+                        rowIndex === 0 ? colors.surface : colors.card,
+                      borderBottomWidth: 1,
+                      borderColor: colors.line,
+                    }}
+                  >
+                    {block.headers.map((_, column) => (
+                      <Text
+                        key={column}
+                        style={{
+                          width: 160,
+                          padding: 12,
+                          color: colors.text,
+                          fontWeight: rowIndex === 0 ? "700" : "400",
+                          fontSize: 15,
+                          lineHeight: 22,
+                        }}
+                      >
+                        {renderInline(row[column] ?? "", colors)}
+                      </Text>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          );
+        }
         if (block.type === "code") {
           return (
             <View

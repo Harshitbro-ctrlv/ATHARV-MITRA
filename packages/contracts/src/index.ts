@@ -137,6 +137,35 @@ export const accounts = {
 };
 
 export const libraryQuerySchema = z.string().trim().min(1).max(160);
+export function isApprovedSourceUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      [
+        "medlineplus.gov",
+        "en.wikipedia.org",
+        "hi.wikipedia.org",
+        "www.who.int",
+        "neiah.ayush.gov.in",
+        "www.nccih.nih.gov",
+        "www.niddk.nih.gov",
+        "www.cdc.gov",
+        "www.nhs.uk",
+        "aiia.gov.in",
+        "www.ngo.ayush.gov.in",
+        "www.nmpb.ayush.gov.in",
+        "www.ncbi.nlm.nih.gov",
+        "cari.gov.in",
+      ].includes(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
 export const libraryPassageSchema = z.object({
   id: z.string(),
   editionId: z.string(),
@@ -145,30 +174,7 @@ export const libraryPassageSchema = z.object({
   text: z.string(),
   page: z.number().int().positive(),
   section: z.string().optional(),
-  webUrl: z
-    .url()
-    .refine((value) => {
-      try {
-        const url = new URL(value);
-        return (
-          url.protocol === "https:" &&
-          !url.username &&
-          !url.password &&
-          !url.port &&
-          [
-            "medlineplus.gov",
-            "en.wikipedia.org",
-            "hi.wikipedia.org",
-            "www.who.int",
-            "neiah.ayush.gov.in",
-            "www.nccih.nih.gov",
-          ].includes(url.hostname)
-        );
-      } catch {
-        return false;
-      }
-    })
-    .optional(),
+  webUrl: z.url().refine(isApprovedSourceUrl).optional(),
   sourceLicense: z.enum(["public-domain", "CC BY-SA 4.0"]).optional(),
 });
 export type LibraryPassage = z.infer<typeof libraryPassageSchema>;

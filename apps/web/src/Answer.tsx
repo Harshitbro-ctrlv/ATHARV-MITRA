@@ -1,3 +1,4 @@
+import { isApprovedSourceUrl } from "@atharv/contracts";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -8,13 +9,11 @@ export default function Answer({ text }: { text: string }) {
       disallowedElements={["img", "input"]}
       urlTransform={(url, key) => {
         if (key !== "href") return "";
-        try {
-          const link = new URL(url);
-          if (link.protocol === "https:" || link.protocol === "http:")
-            return link.href;
-        } catch {
-          // Links in generated text must declare an absolute web destination.
-        }
+        if (
+          isApprovedSourceUrl(url) ||
+          url === "https://creativecommons.org/licenses/by-sa/4.0/"
+        )
+          return url;
         return "";
       }}
       components={{

@@ -841,14 +841,45 @@
 }
 .rd-answer-table {
   overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 1rem 0;
+  background: var(--surface);
 }
 .rd-answer-table table {
+  width: 100%;
   border-collapse: collapse;
+}
+.rd-answer-table th {
+  background: var(--tint);
 }
 .rd-answer-table :where(th, td) {
   border: 1px solid var(--line);
   padding: 8px 12px;
   text-align: start;
+  vertical-align: top;
+}
+.rd-answer-alert {
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 12px;
+  background: var(--tint);
+  padding: 1rem;
+}
+.rd-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.rd-topics .rd-outline {
+  text-align: start;
+  min-height: 48px;
+  border-radius: 12px;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.rd-topics .rd-outline:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--tint);
 }
 
 .rd-recent {
