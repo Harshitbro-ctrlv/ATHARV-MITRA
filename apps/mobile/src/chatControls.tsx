@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import Feather from "@expo/vector-icons/Feather";
+import * as Clipboard from "expo-clipboard";
+import { useMutation } from "@tanstack/react-query";
 import {
   Animated,
   Modal,
@@ -27,6 +29,23 @@ export type ChatIcon = ComponentProps<typeof Feather>["name"];
 export const ChatPopupBoundary = createContext<
   React.RefObject<View | null> | undefined
 >(undefined);
+
+export function useCopyFeedback(errorMessage: string, onSuccess?: () => void) {
+  const copy = useMutation({
+    mutationFn: async (value: string) => {
+      if (!(await Clipboard.setStringAsync(value)))
+        throw new Error(errorMessage);
+    },
+    onSuccess,
+  });
+  const { isSuccess, reset } = copy;
+  useEffect(() => {
+    if (!isSuccess) return;
+    const timer = setTimeout(reset, 2000);
+    return () => clearTimeout(timer);
+  }, [isSuccess, reset]);
+  return copy;
+}
 
 export function IconButton({
   icon,

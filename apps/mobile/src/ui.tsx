@@ -162,6 +162,8 @@ export function Page({
   title,
   children,
   footer,
+  header,
+  floatingAction,
   centered = false,
   follow,
   scrollRef,
@@ -171,6 +173,8 @@ export function Page({
   title?: string;
   children: ReactNode;
   footer?: ReactNode;
+  header?: ReactNode;
+  floatingAction?: ReactNode;
   centered?: boolean;
   follow?: string;
   scrollRef?: RefObject<ScrollView | null>;
@@ -183,6 +187,8 @@ export function Page({
   const scroll = scrollRef ?? internalScroll;
   const lastFollow = useRef<string | undefined>(undefined);
   const nearBottom = useRef(true);
+  const [headerHeight, setHeaderHeight] = useState(58);
+  const [footerHeight, setFooterHeight] = useState(104);
   const reduced = useReducedMotion();
   const { viewport, keyboardInset, updateKeyboardInset } =
     useAndroidKeyboardInset();
@@ -206,12 +212,23 @@ export function Page({
         follow === undefined
           ? undefined
           : () => {
-              if (follow !== lastFollow.current) {
-                const animate = lastFollow.current !== undefined && !reduced;
-                lastFollow.current = follow;
-                if (nearBottom.current && follow)
-                  scroll.current?.scrollToEnd({ animated: animate });
-              }
+              const changed = follow !== lastFollow.current;
+              const animate =
+                changed && lastFollow.current !== undefined && !reduced;
+              lastFollow.current = follow;
+              if (
+                follow &&
+                (nearBottom.current || (changed && follow === "pending"))
+              )
+                scroll.current?.scrollToEnd({ animated: animate });
+            }
+      }
+      onLayout={
+        follow === undefined
+          ? undefined
+          : () => {
+              if (follow && nearBottom.current)
+                scroll.current?.scrollToEnd({ animated: false });
             }
       }
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
@@ -220,8 +237,12 @@ export function Page({
         flexGrow: centered ? 1 : undefined,
         justifyContent: centered ? "center" : undefined,
         paddingHorizontal: 18,
-        paddingTop: 16,
-        paddingBottom: footer ? 20 : insets.bottom + 30,
+        paddingTop: header ? headerHeight + 16 : 16,
+        paddingBottom: footer
+          ? chat
+            ? footerHeight + 20
+            : 20
+          : insets.bottom + 30,
         gap: 14,
         width: "100%",
         maxWidth: 720,
@@ -256,32 +277,82 @@ export function Page({
       <KeyboardAvoidingView
         style={{ flex: 1, backgroundColor: colors.background }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={insets.top + (chat ? 58 : 46)}
+        keyboardVerticalOffset={insets.top + (chat ? (header ? 0 : 58) : 46)}
       >
-        {content}
-        {footer && (
-          <View
-            style={{
-              borderTopWidth: chat ? 0 : 1,
-              borderColor: colors.line,
-              backgroundColor: chat ? colors.background : colors.card,
-            }}
-          >
+        <View style={{ flex: 1 }}>
+          {content}
+          {header && (
             <View
+              pointerEvents="box-none"
+              onLayout={(event) =>
+                setHeaderHeight(event.nativeEvent.layout.height)
+              }
               style={{
-                width: "100%",
-                maxWidth: 720,
-                alignSelf: "center",
-                paddingHorizontal: 16,
-                paddingTop: 10,
-                paddingBottom: Math.max(insets.bottom, keyboardInset) + 10,
-                gap: 8,
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                zIndex: 2,
               }}
             >
-              {footer}
+              {header}
             </View>
-          </View>
-        )}
+          )}
+          {footer && (
+            <View
+              pointerEvents={chat ? "box-none" : "auto"}
+              onLayout={
+                chat
+                  ? (event) => setFooterHeight(event.nativeEvent.layout.height)
+                  : undefined
+              }
+              style={{
+                borderTopWidth: chat ? 0 : 1,
+                borderColor: colors.line,
+                backgroundColor: chat ? "transparent" : colors.card,
+                ...(chat
+                  ? {
+                      position: "absolute",
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      zIndex: 3,
+                    }
+                  : {}),
+              }}
+            >
+              <View
+                pointerEvents={chat ? "box-none" : "auto"}
+                style={{
+                  width: "100%",
+                  maxWidth: 720,
+                  alignSelf: "center",
+                  paddingHorizontal: 16,
+                  paddingTop: chat ? 4 : 10,
+                  paddingBottom: Math.max(insets.bottom, keyboardInset) + 10,
+                  gap: 8,
+                }}
+              >
+                {footer}
+              </View>
+            </View>
+          )}
+          {floatingAction && (
+            <View
+              pointerEvents="box-none"
+              style={{
+                position: "absolute",
+                bottom: footerHeight + 8,
+                left: 0,
+                right: 0,
+                alignItems: "center",
+                zIndex: 4,
+              }}
+            >
+              {floatingAction}
+            </View>
+          )}
+        </View>
       </KeyboardAvoidingView>
     </View>
   );

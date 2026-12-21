@@ -18,7 +18,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { z } from "zod";
-import * as Clipboard from "expo-clipboard";
 import * as Speech from "expo-speech";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -43,6 +42,7 @@ import {
   MenuAction,
   MenuCaption,
   MenuDivider,
+  useCopyFeedback,
 } from "../../src/chatControls";
 import { useChatPins } from "../../src/chatPins";
 import { useDrawerSwipe } from "../../src/drawerSwipe";
@@ -58,25 +58,30 @@ import {
   useReducedMotion,
   useTheme,
 } from "../../src/ui";
-function ThinkingDots() {
+function ConversationSkeleton() {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const t = useCopy();
-  const pulse = useRef(new Animated.Value(0.35)).current;
+  const pulse = useRef(new Animated.Value(0.55)).current;
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced) {
+      pulse.setValue(0.8);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
           toValue: 1,
-          duration: 500,
+          duration: 750,
           useNativeDriver: true,
+          isInteraction: false,
         }),
         Animated.timing(pulse, {
-          toValue: 0.35,
-          duration: 500,
+          toValue: 0.45,
+          duration: 750,
           useNativeDriver: true,
+          isInteraction: false,
         }),
       ]),
     );
@@ -85,44 +90,162 @@ function ThinkingDots() {
   }, [pulse, reduced]);
 
   return (
+    <Animated.View
+      accessibilityRole="progressbar"
+      accessibilityLabel={t("Loading conversation", "बातचीत लोड हो रही है")}
+      style={{
+        gap: 11,
+        paddingVertical: 10,
+        opacity: pulse,
+        alignSelf: "stretch",
+      }}
+    >
+      <View
+        style={{
+          alignSelf: "flex-end",
+          width: "64%",
+          height: 52,
+          marginBottom: 16,
+          borderRadius: 20,
+          backgroundColor: colors.bubble,
+        }}
+      />
+      {(["96%", "87%", "93%", "60%"] as const).map((width, index) => (
+        <View
+          key={index}
+          style={{
+            width,
+            height: 13,
+            borderRadius: 7,
+            backgroundColor: colors.line,
+          }}
+        />
+      ))}
+      <View
+        style={{
+          width: "72%",
+          height: 13,
+          borderRadius: 7,
+          backgroundColor: colors.line,
+        }}
+      />
+    </Animated.View>
+  );
+}
+
+function ThinkingIndicator() {
+  const { colors } = useTheme();
+  const t = useCopy();
+  const reduced = useReducedMotion();
+  const phase = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) {
+      phase.setValue(0.5);
+      return;
+    }
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(phase, {
+          toValue: 1,
+          duration: 750,
+          useNativeDriver: true,
+          isInteraction: false,
+        }),
+        Animated.timing(phase, {
+          toValue: 0,
+          duration: 750,
+          useNativeDriver: true,
+          isInteraction: false,
+        }),
+      ]),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [phase, reduced]);
+
+  return (
     <View
       accessibilityRole="progressbar"
       accessibilityLabel={t("Preparing answer", "उत्तर तैयार हो रहा है")}
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
-        paddingVertical: 6,
+        gap: 9,
+        paddingVertical: 9,
       }}
     >
-      <Animated.View
-        style={{
-          width: 10,
-          height: 10,
-          borderRadius: 5,
-          backgroundColor: colors.text,
-          opacity: pulse,
-        }}
-      />
+      <Text style={{ color: colors.muted, fontSize: 14, fontWeight: "500" }}>
+        {t("Thinking", "सोच रहा है")}
+      </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        {[
+          [1, 0.3, 0.3],
+          [0.3, 1, 0.3],
+          [0.3, 0.3, 1],
+        ].map((outputRange, index) => (
+          <Animated.View
+            key={index}
+            style={{
+              width: 5,
+              height: 5,
+              borderRadius: 3,
+              backgroundColor: colors.accent,
+              opacity: reduced
+                ? 0.75
+                : phase.interpolate({ inputRange: [0, 0.5, 1], outputRange }),
+            }}
+          />
+        ))}
+      </View>
     </View>
   );
 }
 
-function useCopyFeedback(errorMessage: string, onSuccess?: () => void) {
-  const copy = useMutation({
-    mutationFn: async (value: string) => {
-      if (!(await Clipboard.setStringAsync(value)))
-        throw new Error(errorMessage);
-    },
-    onSuccess,
-  });
-  const { isSuccess, reset } = copy;
+function LatestMessageButton({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const t = useCopy();
+  const appearance = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   useEffect(() => {
-    if (!isSuccess) return;
-    const timer = setTimeout(reset, 2000);
-    return () => clearTimeout(timer);
-  }, [isSuccess, reset]);
-  return copy;
+    if (reduced) {
+      appearance.setValue(1);
+      return;
+    }
+    const animation = Animated.timing(appearance, {
+      toValue: 1,
+      duration: 160,
+      useNativeDriver: true,
+      isInteraction: false,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [appearance, reduced]);
+  return (
+    <Animated.View
+      style={[
+        styles.jump,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.line,
+          opacity: appearance,
+          transform: [
+            {
+              scale: appearance.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.88, 1],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      <IconButton
+        icon="arrow-down"
+        label={t("Jump to latest message", "नवीनतम संदेश पर जाएँ")}
+        onPress={onPress}
+      />
+    </Animated.View>
+  );
 }
 
 function Turn({
@@ -260,84 +383,90 @@ function Turn({
           onPress={() => setEdit(turn.text)}
         />
       </View>
-      {["emergency", "medical"].includes(turn.kind) && (
-        <Heading>{t("Safety guidance", "सुरक्षा मार्गदर्शन")}</Heading>
-      )}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={{ color: colors.text, fontWeight: "600" }}>
-          ATHARV-MITRA
-        </Text>
-      </View>
-      <View
-        style={
-          turn.kind === "medical" || turn.kind === "emergency"
-            ? {
-                backgroundColor: colors.warningBg,
-                borderLeftWidth: 3,
-                borderLeftColor: colors.warningText,
-                borderRadius: 10,
-                padding: 12,
+      {regenerate.isPending ? (
+        <ThinkingIndicator />
+      ) : (
+        <>
+          {["emergency", "medical"].includes(turn.kind) && (
+            <Heading>{t("Safety guidance", "सुरक्षा मार्गदर्शन")}</Heading>
+          )}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ color: colors.text, fontWeight: "600" }}>
+              ATHARV-MITRA
+            </Text>
+          </View>
+          <View
+            style={
+              turn.kind === "medical" || turn.kind === "emergency"
+                ? {
+                    backgroundColor: colors.warningBg,
+                    borderLeftWidth: 3,
+                    borderLeftColor: colors.warningText,
+                    borderRadius: 10,
+                    padding: 12,
+                  }
+                : undefined
+            }
+          >
+            <MarkdownText content={turn.answer} />
+          </View>
+          {turn.sources.length > 0 && (
+            <Action
+              quiet
+              label={
+                (expanded
+                  ? t("Hide sources", "स्रोत छिपाएँ")
+                  : t("Read source passages", "स्रोत अंश पढ़ें")) +
+                ` (${turn.sources.length})`
               }
-            : undefined
-        }
-      >
-        <MarkdownText content={turn.answer} />
-      </View>
-      {turn.sources.length > 0 && (
-        <Action
-          quiet
-          label={
-            (expanded
-              ? t("Hide sources", "स्रोत छिपाएँ")
-              : t("Read source passages", "स्रोत अंश पढ़ें")) +
-            ` (${turn.sources.length})`
-          }
-          onPress={() => setExpanded(!expanded)}
-        />
+              onPress={() => setExpanded(!expanded)}
+            />
+          )}
+          {expanded &&
+            turn.sources.map((source) => (
+              <Passage key={source.id} passage={source} />
+            ))}
+          <Row>
+            <IconButton
+              icon={answerCopy.isSuccess ? "check" : "copy"}
+              label={t("Copy answer", "उत्तर कॉपी करें")}
+              disabled={answerCopy.isPending || answerCopy.isSuccess}
+              onPress={() => answerCopy.mutate(turn.answer)}
+            />
+            <IconButton
+              icon="thumbs-up"
+              selected={turn.rating === "up"}
+              disabled={feedback.isPending}
+              label={t("Helpful", "सहायक")}
+              onPress={() => feedback.mutate("up")}
+            />
+            <IconButton
+              icon="thumbs-down"
+              selected={turn.rating === "down"}
+              disabled={feedback.isPending}
+              label={t("Unhelpful", "असहायक")}
+              onPress={() => feedback.mutate("down")}
+            />
+            <IconButton
+              icon={speaking ? "volume-x" : "volume-2"}
+              label={
+                speaking ? t("Stop reading", "पढ़ना रोकें") : t("Read aloud", "सुनें")
+              }
+              onPress={onRead}
+            />
+            <IconButton
+              icon="share-2"
+              label={t("Share conversation", "बातचीत साझा करें")}
+              onPress={onShare}
+            />
+            <IconButton
+              icon="more-vertical"
+              label={t("Answer actions", "उत्तर के विकल्प")}
+              onAnchorPress={setActions}
+            />
+          </Row>
+        </>
       )}
-      {expanded &&
-        turn.sources.map((source) => (
-          <Passage key={source.id} passage={source} />
-        ))}
-      <Row>
-        <IconButton
-          icon={answerCopy.isSuccess ? "check" : "copy"}
-          label={t("Copy answer", "उत्तर कॉपी करें")}
-          disabled={answerCopy.isPending || answerCopy.isSuccess}
-          onPress={() => answerCopy.mutate(turn.answer)}
-        />
-        <IconButton
-          icon="thumbs-up"
-          selected={turn.rating === "up"}
-          disabled={feedback.isPending}
-          label={t("Helpful", "सहायक")}
-          onPress={() => feedback.mutate("up")}
-        />
-        <IconButton
-          icon="thumbs-down"
-          selected={turn.rating === "down"}
-          disabled={feedback.isPending}
-          label={t("Unhelpful", "असहायक")}
-          onPress={() => feedback.mutate("down")}
-        />
-        <IconButton
-          icon={speaking ? "volume-x" : "volume-2"}
-          label={
-            speaking ? t("Stop reading", "पढ़ना रोकें") : t("Read aloud", "सुनें")
-          }
-          onPress={onRead}
-        />
-        <IconButton
-          icon="share-2"
-          label={t("Share conversation", "बातचीत साझा करें")}
-          onPress={onShare}
-        />
-        <IconButton
-          icon="more-vertical"
-          label={t("Answer actions", "उत्तर के विकल्प")}
-          onAnchorPress={setActions}
-        />
-      </Row>
       {actions && (
         <AnchoredChatMenu anchor={actions} close={() => setActions(undefined)}>
           <MenuCaption>{answerDate}</MenuCaption>
@@ -398,7 +527,9 @@ function Turn({
                   "सहेजने पर प्रश्न बदल जाएगा और नया उत्तर बनेगा।",
                 )}
               </Body>
-              <View style={{ flex: 1 }} />
+              <View style={{ flex: 1 }}>
+                {regenerate.isPending && <ThinkingIndicator />}
+              </View>
               <Field
                 label={t("Edit question", "प्रश्न बदलें")}
                 multiline
@@ -579,7 +710,7 @@ function Conversation({ initialId }: { initialId?: string }) {
       `${timeGreeting}${address}! आप किस बारे में बात करना चाहेंगे?`,
     ),
   ][greetingChoice];
-  const expanded = focused || Boolean(text);
+  const expanded = !send.isPending && (focused || Boolean(text));
   const term = search.trim().toLocaleLowerCase();
   const matches =
     finding && term
@@ -592,7 +723,10 @@ function Conversation({ initialId }: { initialId?: string }) {
     if (!activeMatch) return;
     const offset = offsets.current.get(activeMatch);
     if (offset !== undefined)
-      scroll.current?.scrollTo({ y: offset, animated: !reduced });
+      scroll.current?.scrollTo({
+        y: Math.max(0, offset - 120),
+        animated: !reduced,
+      });
   }, [activeMatch, reduced]);
 
   function newChat() {
@@ -727,7 +861,7 @@ function Conversation({ initialId }: { initialId?: string }) {
       }
       placeholder={t("Ask Atharv Mitra…", "अथर्व मित्र से पूछें…")}
       placeholderTextColor={colors.muted}
-      value={text}
+      value={send.isPending ? "" : text}
       onChangeText={setText}
       onFocus={() => changeFocus(true)}
       onBlur={() => changeFocus(false)}
@@ -754,105 +888,6 @@ function Conversation({ initialId }: { initialId?: string }) {
         edges={["top"]}
         style={{ flex: 1, backgroundColor: colors.background }}
       >
-        <View
-          style={[
-            styles.header,
-            {
-              borderColor: colors.line,
-              borderBottomWidth: hasMessages ? StyleSheet.hairlineWidth : 0,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.headerGroup,
-              { borderColor: colors.line, backgroundColor: colors.card },
-            ]}
-          >
-            <IconButton
-              icon="menu"
-              label={t("Open navigation", "नेविगेशन खोलें")}
-              onPress={openDrawer}
-            />
-          </View>
-          <View pointerEvents="none" style={styles.headerTitle}>
-            <Text
-              style={{ color: colors.text, fontSize: 16, fontWeight: "700" }}
-            >
-              {t("Chat", "बातचीत")}
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.headerGroup,
-              { borderColor: colors.line, backgroundColor: colors.card },
-            ]}
-          >
-            <IconButton
-              icon="bar-chart-2"
-              label={t("Voice conversation", "आवाज़ से बातचीत")}
-              onPress={openVoice}
-            />
-            {active && (
-              <IconButton
-                icon="more-vertical"
-                label={t("Chat actions", "बातचीत के विकल्प")}
-                onAnchorPress={setMenu}
-              />
-            )}
-          </View>
-        </View>
-        {finding && (
-          <View style={[styles.find, { backgroundColor: colors.card }]}>
-            <TextInput
-              accessibilityLabel={t("Find in chat", "बातचीत में खोजें")}
-              placeholder={t("Find in chat", "बातचीत में खोजें")}
-              placeholderTextColor={colors.muted}
-              autoFocus
-              value={search}
-              onChangeText={(value) => {
-                setSearch(value);
-                setMatchIndex(0);
-              }}
-              style={{ flex: 1, minWidth: 60, color: colors.text, padding: 8 }}
-            />
-            {!!term && (
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{ color: colors.muted }}
-              >
-                {matches.length ? (matchIndex % matches.length) + 1 : 0}/
-                {matches.length}
-              </Text>
-            )}
-            <IconButton
-              icon="chevron-up"
-              label={t("Previous match", "पिछला परिणाम")}
-              disabled={matches.length < 2}
-              onPress={() =>
-                setMatchIndex(
-                  (index) => (index + matches.length - 1) % matches.length,
-                )
-              }
-            />
-            <IconButton
-              icon="chevron-down"
-              label={t("Next match", "अगला परिणाम")}
-              disabled={matches.length < 2}
-              onPress={() =>
-                setMatchIndex((index) => (index + 1) % matches.length)
-              }
-            />
-            <IconButton
-              icon="x"
-              label={t("Close search", "खोज बंद करें")}
-              onPress={() => {
-                setFinding(false);
-                setSearch("");
-              }}
-            />
-          </View>
-        )}
         <Page
           chat
           title={!id && !hasMessages ? greeting : undefined}
@@ -860,6 +895,109 @@ function Conversation({ initialId }: { initialId?: string }) {
           follow={send.isPending ? "pending" : (turns.at(-1)?.id ?? "")}
           scrollRef={scroll}
           onAwayFromBottom={setAway}
+          header={
+            <>
+              <View pointerEvents="box-none" style={styles.header}>
+                <View
+                  style={[
+                    styles.headerGroup,
+                    { borderColor: colors.line, backgroundColor: colors.card },
+                  ]}
+                >
+                  <IconButton
+                    icon="menu"
+                    label={t("Open navigation", "नेविगेशन खोलें")}
+                    onPress={openDrawer}
+                  />
+                </View>
+                <View
+                  style={[
+                    styles.headerGroup,
+                    { borderColor: colors.line, backgroundColor: colors.card },
+                  ]}
+                >
+                  <IconButton
+                    icon="bar-chart-2"
+                    label={t("Voice conversation", "आवाज़ से बातचीत")}
+                    onPress={openVoice}
+                  />
+                  {active && (
+                    <IconButton
+                      icon="more-vertical"
+                      label={t("Chat actions", "बातचीत के विकल्प")}
+                      onAnchorPress={setMenu}
+                    />
+                  )}
+                </View>
+              </View>
+              {finding && (
+                <View style={[styles.find, { backgroundColor: colors.card }]}>
+                  <TextInput
+                    accessibilityLabel={t("Find in chat", "बातचीत में खोजें")}
+                    placeholder={t("Find in chat", "बातचीत में खोजें")}
+                    placeholderTextColor={colors.muted}
+                    autoFocus
+                    value={search}
+                    onChangeText={(value) => {
+                      setSearch(value);
+                      setMatchIndex(0);
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 60,
+                      color: colors.text,
+                      padding: 8,
+                    }}
+                  />
+                  {!!term && (
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={{ color: colors.muted }}
+                    >
+                      {matches.length ? (matchIndex % matches.length) + 1 : 0}/
+                      {matches.length}
+                    </Text>
+                  )}
+                  <IconButton
+                    icon="chevron-up"
+                    label={t("Previous match", "पिछला परिणाम")}
+                    disabled={matches.length < 2}
+                    onPress={() =>
+                      setMatchIndex(
+                        (index) =>
+                          (index + matches.length - 1) % matches.length,
+                      )
+                    }
+                  />
+                  <IconButton
+                    icon="chevron-down"
+                    label={t("Next match", "अगला परिणाम")}
+                    disabled={matches.length < 2}
+                    onPress={() =>
+                      setMatchIndex((index) => (index + 1) % matches.length)
+                    }
+                  />
+                  <IconButton
+                    icon="x"
+                    label={t("Close search", "खोज बंद करें")}
+                    onPress={() => {
+                      setFinding(false);
+                      setSearch("");
+                    }}
+                  />
+                </View>
+              )}
+            </>
+          }
+          floatingAction={
+            away && hasMessages ? (
+              <LatestMessageButton
+                onPress={() =>
+                  scroll.current?.scrollToEnd({ animated: !reduced })
+                }
+              />
+            ) : undefined
+          }
           footer={
             <>
               {!!notice && (
@@ -878,41 +1016,33 @@ function Conversation({ initialId }: { initialId?: string }) {
                   </Text>
                 </View>
               )}
-              {away && active && (
-                <View
-                  style={[
-                    styles.jump,
-                    { backgroundColor: colors.card, borderColor: colors.line },
-                  ]}
-                >
-                  <IconButton
-                    icon="arrow-down"
-                    label={t("Jump to latest message", "नवीनतम संदेश पर जाएँ")}
-                    onPress={() =>
-                      scroll.current?.scrollToEnd({ animated: !reduced })
-                    }
-                  />
-                </View>
-              )}
               {toolsOpen && (
-                <Row>
-                  <MenuAction
-                    icon="camera"
-                    label={t("Image observation", "चित्र अवलोकन")}
-                    onPress={() => {
-                      setToolsOpen(false);
-                      router.push("/reader/image");
-                    }}
-                  />
-                  <MenuAction
-                    icon="book-open"
-                    label={t("Library", "पुस्तकालय")}
-                    onPress={() => {
-                      setToolsOpen(false);
-                      router.push("/reader/library");
-                    }}
-                  />
-                </Row>
+                <View
+                  style={{
+                    backgroundColor: colors.card,
+                    borderRadius: 16,
+                    padding: 6,
+                  }}
+                >
+                  <Row>
+                    <MenuAction
+                      icon="camera"
+                      label={t("Image observation", "चित्र अवलोकन")}
+                      onPress={() => {
+                        setToolsOpen(false);
+                        router.push("/reader/image");
+                      }}
+                    />
+                    <MenuAction
+                      icon="book-open"
+                      label={t("Library", "पुस्तकालय")}
+                      onPress={() => {
+                        setToolsOpen(false);
+                        router.push("/reader/library");
+                      }}
+                    />
+                  </Row>
+                </View>
               )}
               <View
                 ref={composer}
@@ -937,6 +1067,7 @@ function Conversation({ initialId }: { initialId?: string }) {
                       disabled={!canSend}
                       onPress={() => {
                         setToolsOpen(false);
+                        input.current?.blur();
                         send.mutate(text.trim());
                       }}
                     />
@@ -957,7 +1088,11 @@ function Conversation({ initialId }: { initialId?: string }) {
                 style={{
                   color: colors.muted,
                   textAlign: "center",
-                  fontSize: 11,
+                  fontSize: 10,
+                  alignSelf: "center",
+                  backgroundColor: colors.background,
+                  borderRadius: 8,
+                  paddingHorizontal: 5,
                 }}
               >
                 {t(
@@ -971,7 +1106,7 @@ function Conversation({ initialId }: { initialId?: string }) {
             </>
           }
         >
-          {id && detail.isPending && <Loading />}
+          {id && detail.isPending && <ConversationSkeleton />}
           <ErrorText error={detail.error} />
           {detail.isError && (
             <Action
@@ -1038,7 +1173,7 @@ function Conversation({ initialId }: { initialId?: string }) {
                     ATHARV-MITRA
                   </Text>
                 </View>
-                <ThinkingDots />
+                <ThinkingIndicator />
               </View>
             </View>
           )}
@@ -1278,18 +1413,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerGroup: { flexDirection: "row", borderRadius: 24, borderWidth: 1 },
-  headerTitle: {
-    ...StyleSheet.absoluteFillObject,
-    left: 103,
-    right: 103,
-    gap: 6,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-  },
   find: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8 },
   composer: { padding: 4, borderRadius: 24, borderWidth: 1 },
   composerCompact: { flexDirection: "row", alignItems: "center" },
@@ -1302,7 +1427,12 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 16,
   },
-  jump: { alignSelf: "center", borderWidth: 1, borderRadius: 24 },
+  jump: {
+    alignSelf: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 24,
+    elevation: 3,
+  },
   notice: {
     alignSelf: "center",
     paddingHorizontal: 14,

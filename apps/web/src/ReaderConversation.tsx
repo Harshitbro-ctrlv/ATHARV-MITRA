@@ -42,6 +42,36 @@ import { readerError, type WithSession } from "./readerSession";
 
 const Answer = lazy(() => import("./Answer"));
 
+function ConversationSkeleton({ label }: { label: string }) {
+  return (
+    <div className="rd-chat-skeleton" role="status" aria-label={label}>
+      <span className="rd-skeleton-prompt" aria-hidden="true" />
+      <div className="rd-skeleton-lines" aria-hidden="true">
+        {[96, 87, 93, 60].map((width, index) => (
+          <span key={index} style={{ width: width + "%" }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ThinkingIndicator({ hi }: { hi: boolean }) {
+  return (
+    <div
+      className="rd-thinking"
+      role="status"
+      aria-label={hi ? "उत्तर तैयार हो रहा है" : "Preparing answer"}
+    >
+      <span>{hi ? "सोच रहा है" : "Thinking"}</span>
+      <span className="rd-thinking-dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+    </div>
+  );
+}
+
 type Rating = "up" | "down";
 type ReaderConversationProps = {
   history: boolean;
@@ -157,6 +187,8 @@ export default function ReaderConversation({
   }, [matchId]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingPrompt, setPendingPrompt] = useState("");
+  const [regeneratingId, setRegeneratingId] = useState<string>();
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [reload, setReload] = useState(0);
@@ -284,11 +316,11 @@ export default function ReaderConversation({
     if (!input || !visible || history) return;
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight + 2, 160) + "px";
-  }, [draft, visible, history]);
+  }, [draft, pendingPrompt, visible, history]);
   useLayoutEffect(() => {
     if (follow.current && thread.current)
       thread.current.scrollTop = thread.current.scrollHeight;
-  }, [turns, history, visible]);
+  }, [turns, pendingPrompt, regeneratingId, history, visible]);
   useEffect(() => {
     if (pendingNew.current === newChatRequest || busy) return;
     pendingNew.current = newChatRequest;
@@ -319,6 +351,9 @@ export default function ReaderConversation({
     event.preventDefault();
     const text = draft.trim();
     if (!text || busy || openingChat) return;
+    follow.current = true;
+    setAwayFromBottom(false);
+    setPendingPrompt(text);
     setBusy(true);
     setError("");
     setReceipt("");
@@ -366,6 +401,7 @@ export default function ReaderConversation({
         ),
       );
     } finally {
+      setPendingPrompt("");
       setBusy(false);
     }
   }
@@ -473,6 +509,7 @@ export default function ReaderConversation({
     refreshResearch = false,
   ) {
     if (!conversation || busy) return;
+    setRegeneratingId(turn.id);
     setBusy(true);
     setEditError("");
     try {
@@ -511,6 +548,7 @@ export default function ReaderConversation({
         readerError(error, "Could not save your edit. Try again."),
       );
     } finally {
+      setRegeneratingId(undefined);
       setBusy(false);
     }
   }
@@ -746,7 +784,9 @@ export default function ReaderConversation({
             <div
               className={
                 "rd-thread" +
-                (!openingChat && !turns.length ? " rd-thread-empty" : "")
+                (!openingChat && !turns.length && !pendingPrompt
+                  ? " rd-thread-empty"
+                  : "")
               }
               ref={thread}
               onScroll={(event) => {
@@ -761,7 +801,9 @@ export default function ReaderConversation({
             >
               <div className="rd-thread-inner">
                 {openingChat && !detailError && (
-                  <p role="status">Loading conversation…</p>
+                  <ConversationSkeleton
+                    label={hi ? "बातचीत लोड हो रही है" : "Loading conversation"}
+                  />
                 )}
                 {detailError && (
                   <p role="alert">
@@ -774,7 +816,7 @@ export default function ReaderConversation({
                     </button>
                   </p>
                 )}
-                {!openingChat && !conversation && (
+                {!openingChat && !conversation && !pendingPrompt && (
                   <img
                     className="rd-chat-mark banyan-mark"
                     src="/art/banyan-mark.jpg"
@@ -783,7 +825,7 @@ export default function ReaderConversation({
                     height={64}
                   />
                 )}
-                {!openingChat && (
+                {!openingChat && (conversation || !pendingPrompt) && (
                   <div className="rd-title-row">
                     <h2>
                       {conversation
@@ -794,7 +836,7 @@ export default function ReaderConversation({
                     </h2>
                   </div>
                 )}
-                {!openingChat && !turns.length && (
+                {!openingChat && !turns.length && !pendingPrompt && (
                   <>
                     <p className="rd-intro">
                       {hi
@@ -852,160 +894,184 @@ export default function ReaderConversation({
                         </button>
                       </div>
                     </>
-                    {turn.kind !== "greeting" && (
-                      <p className="rd-response-label">
-                        {turn.kind === "insufficient"
-                          ? "Evidence unavailable"
-                          : turn.kind === "emergency" ||
-                              turn.kind === "medical" ||
-                              turn.kind === "unsupported"
-                            ? "Safety guidance"
-                            : "Source-grounded answer"}
-                      </p>
-                    )}
-                    <div
-                      className={`rd-answer ${turn.kind === "emergency" || turn.kind === "medical" ? "rd-answer-alert" : ""}`}
-                      lang={turn.language}
-                    >
-                      <Suspense fallback={<p>{turn.answer}</p>}>
-                        <Answer text={turn.answer} />
-                      </Suspense>
-                    </div>
-                    {turn.sources.length > 0 && (
-                      <details className="rd-citations">
-                        <summary>Sources ({turn.sources.length})</summary>
-                        {turn.sources.map((passage) => (
-                          <Passage
-                            key={passage.id}
-                            passage={passage}
-                            bookmarks={bookmarks}
-                          />
-                        ))}
-                      </details>
-                    )}
-                    <div
-                      className="rd-feedback"
-                      role="group"
-                      aria-label={"Rate the answer to " + turn.text}
-                    >
-                      <button
-                        type="button"
-                        className="rd-icon-action"
-                        aria-label="Copy answer"
-                        title="Copy answer"
-                        onClick={() => void copyMessage(turn.answer, "Answer")}
-                      >
-                        <Copy size={17} aria-hidden="true" />
-                      </button>
-
-                      <button
-                        disabled={busy}
-                        aria-label="Yes"
-                        title="Helpful"
-                        aria-pressed={turn.rating === "up"}
-                        onClick={() => void rate(turn.id, "up")}
-                      >
-                        <ThumbsUp size={17} aria-hidden="true" />
-                      </button>
-                      <button
-                        disabled={busy}
-                        aria-label="No"
-                        title="Not helpful"
-                        aria-pressed={turn.rating === "down"}
-                        onClick={() => void rate(turn.id, "down")}
-                      >
-                        <ThumbsDown size={17} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="rd-icon-action"
-                        aria-label={
-                          speaking === turn.id ? "Stop reading" : "Read aloud"
-                        }
-                        title={
-                          speaking === turn.id ? "Stop reading" : "Read aloud"
-                        }
-                        disabled={!("speechSynthesis" in window)}
-                        onClick={() => readAnswer(turn)}
-                      >
-                        {speaking === turn.id ? (
-                          <Square size={17} aria-hidden="true" />
-                        ) : (
-                          <Volume2 size={17} aria-hidden="true" />
+                    {regeneratingId === turn.id ? (
+                      <ThinkingIndicator hi={hi} />
+                    ) : (
+                      <>
+                        {turn.kind !== "greeting" && (
+                          <p className="rd-response-label">
+                            {turn.kind === "insufficient"
+                              ? "Evidence unavailable"
+                              : turn.kind === "emergency" ||
+                                  turn.kind === "medical" ||
+                                  turn.kind === "unsupported"
+                                ? "Safety guidance"
+                                : "Source-grounded answer"}
+                          </p>
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        className="rd-icon-action"
-                        aria-label="Share conversation"
-                        title="Share conversation"
-                        disabled={!conversation}
-                        onClick={() => {
-                          if (conversation) onShareChat(conversation);
-                        }}
-                      >
-                        <Share2 size={17} aria-hidden="true" />
-                      </button>
-                      <details
-                        className="rd-chat-menu rd-answer-menu"
-                        onBlur={(event) => {
-                          if (
-                            !event.currentTarget.contains(event.relatedTarget)
-                          )
-                            event.currentTarget.open = false;
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape") {
-                            event.currentTarget.open = false;
-                            event.currentTarget
-                              .querySelector("summary")
-                              ?.focus();
-                          }
-                        }}
-                      >
-                        <summary
-                          aria-label="Answer actions"
-                          title="Answer actions"
-                        >
-                          <Ellipsis size={19} aria-hidden="true" />
-                        </summary>
                         <div
-                          className="rd-chat-menu-panel"
-                          onClick={(event) => {
-                            const menu = event.currentTarget.closest("details");
-                            if (menu) menu.open = false;
-                          }}
+                          className={`rd-answer ${turn.kind === "emergency" || turn.kind === "medical" ? "rd-answer-alert" : ""}`}
+                          lang={turn.language}
+                        >
+                          <Suspense fallback={<p>{turn.answer}</p>}>
+                            <Answer
+                              text={turn.answer}
+                              language={turn.language}
+                            />
+                          </Suspense>
+                        </div>
+                        {turn.sources.length > 0 && (
+                          <details className="rd-citations">
+                            <summary>Sources ({turn.sources.length})</summary>
+                            {turn.sources.map((passage) => (
+                              <Passage
+                                key={passage.id}
+                                passage={passage}
+                                bookmarks={bookmarks}
+                              />
+                            ))}
+                          </details>
+                        )}
+                        <div
+                          className="rd-feedback"
+                          role="group"
+                          aria-label={"Rate the answer to " + turn.text}
                         >
                           <button
                             type="button"
-                            disabled={busy}
-                            onClick={() => void branch(turn)}
-                          >
-                            <GitBranch size={17} aria-hidden="true" /> Branch in
-                            new chat
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void regenerate(turn)}
-                          >
-                            <RotateCw size={17} aria-hidden="true" /> Retry
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
+                            className="rd-icon-action"
+                            aria-label="Copy answer"
+                            title="Copy answer"
                             onClick={() =>
-                              void regenerate(turn, turn.text, true)
+                              void copyMessage(turn.answer, "Answer")
                             }
                           >
-                            <Globe size={17} aria-hidden="true" /> Search the
-                            web
+                            <Copy size={17} aria-hidden="true" />
                           </button>
+
+                          <button
+                            disabled={busy}
+                            aria-label="Yes"
+                            title="Helpful"
+                            aria-pressed={turn.rating === "up"}
+                            onClick={() => void rate(turn.id, "up")}
+                          >
+                            <ThumbsUp size={17} aria-hidden="true" />
+                          </button>
+                          <button
+                            disabled={busy}
+                            aria-label="No"
+                            title="Not helpful"
+                            aria-pressed={turn.rating === "down"}
+                            onClick={() => void rate(turn.id, "down")}
+                          >
+                            <ThumbsDown size={17} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="rd-icon-action"
+                            aria-label={
+                              speaking === turn.id
+                                ? "Stop reading"
+                                : "Read aloud"
+                            }
+                            title={
+                              speaking === turn.id
+                                ? "Stop reading"
+                                : "Read aloud"
+                            }
+                            disabled={!("speechSynthesis" in window)}
+                            onClick={() => readAnswer(turn)}
+                          >
+                            {speaking === turn.id ? (
+                              <Square size={17} aria-hidden="true" />
+                            ) : (
+                              <Volume2 size={17} aria-hidden="true" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="rd-icon-action"
+                            aria-label="Share conversation"
+                            title="Share conversation"
+                            disabled={!conversation}
+                            onClick={() => {
+                              if (conversation) onShareChat(conversation);
+                            }}
+                          >
+                            <Share2 size={17} aria-hidden="true" />
+                          </button>
+                          <details
+                            className="rd-chat-menu rd-answer-menu"
+                            onBlur={(event) => {
+                              if (
+                                !event.currentTarget.contains(
+                                  event.relatedTarget,
+                                )
+                              )
+                                event.currentTarget.open = false;
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Escape") {
+                                event.currentTarget.open = false;
+                                event.currentTarget
+                                  .querySelector("summary")
+                                  ?.focus();
+                              }
+                            }}
+                          >
+                            <summary
+                              aria-label="Answer actions"
+                              title="Answer actions"
+                            >
+                              <Ellipsis size={19} aria-hidden="true" />
+                            </summary>
+                            <div
+                              className="rd-chat-menu-panel"
+                              onClick={(event) => {
+                                const menu =
+                                  event.currentTarget.closest("details");
+                                if (menu) menu.open = false;
+                              }}
+                            >
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void branch(turn)}
+                              >
+                                <GitBranch size={17} aria-hidden="true" />{" "}
+                                Branch in new chat
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void regenerate(turn)}
+                              >
+                                <RotateCw size={17} aria-hidden="true" /> Retry
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void regenerate(turn, turn.text, true)
+                                }
+                              >
+                                <Globe size={17} aria-hidden="true" /> Search
+                                the web
+                              </button>
+                            </div>
+                          </details>
                         </div>
-                      </details>
-                    </div>
+                      </>
+                    )}
                   </article>
                 ))}
+                {!openingChat && pendingPrompt && (
+                  <article className="rd-turn">
+                    <h3 className="rd-question">{pendingPrompt}</h3>
+                    <ThinkingIndicator hi={hi} />
+                  </article>
+                )}
               </div>
             </div>
             <div className="rd-composer-dock">
@@ -1025,7 +1091,7 @@ export default function ReaderConversation({
               )}
               <form
                 className="rd-composer"
-                data-has-draft={Boolean(draft)}
+                data-has-draft={Boolean(draft && !pendingPrompt)}
                 onSubmit={send}
                 aria-busy={busy}
               >
@@ -1045,7 +1111,7 @@ export default function ReaderConversation({
                     delete event.currentTarget.dataset.pointerFocus;
                   }}
                   ref={textarea}
-                  value={draft}
+                  value={pendingPrompt ? "" : draft}
                   onChange={(e) => setDraft(e.target.value)}
                   maxLength={2000}
                   rows={1}

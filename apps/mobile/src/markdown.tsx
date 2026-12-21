@@ -1,6 +1,18 @@
 import { isApprovedSourceUrl } from "@atharv/contracts";
-import { Fragment, type ReactNode } from "react";
-import { Linking, Platform, ScrollView, Text, View } from "react-native";
+import { Fragment, useState, type ReactNode } from "react";
+import {
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import { useCopyFeedback } from "./chatControls";
+import { useCopy } from "./session";
 import { useTheme, type Colors } from "./ui";
 
 const monoFont = Platform.select({ ios: "Menlo", android: "monospace" });
@@ -86,19 +98,34 @@ type Block =
   | { type: "paragraph"; content: string };
 
 function splitRow(row: string) {
-  return row
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split("|")
-    .map((cell) => cell.trim());
+  let content = row.trim().replace(/^\|/, "");
+  if (content.endsWith("|") && !content.endsWith("\\|"))
+    content = content.slice(0, -1);
+  const cells: string[] = [];
+  let cell = "";
+  for (let index = 0; index < content.length; index++) {
+    const character = content[index];
+    if (character === "\\" && content[index + 1] === "|") {
+      cell += "|";
+      index++;
+    } else if (character === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += character;
+    }
+  }
+  cells.push(cell.trim());
+  return cells;
 }
 
 function isTable(lines: string[], index: number) {
   return (
     lines[index].includes("|") &&
     !!lines[index + 1] &&
-    splitRow(lines[index + 1]).length > 1 &&
-    splitRow(lines[index + 1]).every((cell) => /^:?-{3,}:?$/.test(cell))
+    (splitRow(lines[index + 1]).length > 1 || lines[index + 1].includes("|")) &&
+    splitRow(lines[index]).length === splitRow(lines[index + 1]).length &&
+    splitRow(lines[index + 1]).every((cell) => /^:?-+:?$/.test(cell))
   );
 }
 
@@ -194,6 +221,177 @@ function parseBlocks(source: string): Block[] {
   return blocks;
 }
 
+function plainCell(value: string) {
+  return value
+    .replace(/\[([^\]]+)\]\(https:\/\/[^\s)]+\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/g, "$1$2$3")
+    .replace(/[\t\r\n]+/g, " ")
+    .trim();
+}
+
+function MarkdownTable({
+  headers,
+  rows,
+}: {
+  headers: string[];
+  rows: string[][];
+}) {
+  const { colors } = useTheme();
+  const t = useCopy();
+  const { width, fontScale } = useWindowDimensions();
+  const [measured, setMeasured] = useState(0);
+  const copy = useCopyFeedback(
+    t("Could not copy this table.", "तालिका कॉपी नहीं हो सकी।"),
+  );
+  const data = [headers, ...rows].map((row) =>
+    headers.map((_, column) => row[column] ?? ""),
+  );
+  const plain = data.map((row) => row.map(plainCell));
+  const lengths = headers.map((_, column) =>
+    Math.max(1, ...plain.map((row) => Array.from(row[column]).length)),
+  );
+  const scale = Math.max(1, Math.min(fontScale, 1.8));
+  const minimums = lengths.map((length) => (length > 34 ? 132 : 88) * scale);
+  const minimumWidth = minimums.reduce((sum, column) => sum + column, 0);
+  const available = Math.max(
+    1,
+    (measured || Math.min(width, 720) - 36) - 2 * StyleSheet.hairlineWidth,
+  );
+  const extra = Math.max(0, available - minimumWidth);
+  const weights = lengths.map((length) => Math.sqrt(length));
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const widths = minimums.map(
+    (minimum, column) => minimum + (extra * weights[column]) / totalWeight,
+  );
+  const overflow = minimumWidth > available + 1;
+  const copied = copy.isSuccess;
+
+  const grid = (
+    <View style={{ width: Math.max(available, minimumWidth) }}>
+      {data.map((row, rowIndex) => (
+        <View
+          key={rowIndex}
+          style={{
+            flexDirection: "row",
+            alignItems: "stretch",
+            backgroundColor: rowIndex === 0 ? colors.surface : colors.card,
+            borderBottomWidth:
+              rowIndex === data.length - 1 ? 0 : StyleSheet.hairlineWidth,
+            borderColor: colors.line,
+          }}
+        >
+          {row.map((cell, column) => (
+            <View
+              key={column}
+              style={{
+                width: widths[column],
+                paddingHorizontal: 12,
+                paddingVertical: 11,
+                borderRightWidth:
+                  column === headers.length - 1 ? 0 : StyleSheet.hairlineWidth,
+                borderColor: colors.line,
+              }}
+            >
+              <Text
+                selectable
+                style={{
+                  color: colors.text,
+                  fontWeight: rowIndex === 0 ? "700" : "400",
+                  fontSize: 15,
+                  lineHeight: 22,
+                }}
+              >
+                {renderInline(cell, colors)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+  return (
+    <View
+      onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}
+      style={{
+        width: "100%",
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.line,
+        borderRadius: 12,
+        backgroundColor: colors.card,
+        overflow: "hidden",
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          paddingHorizontal: 10,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.line,
+        }}
+      >
+        {copy.isError && (
+          <Text
+            accessibilityRole="alert"
+            style={{ flex: 1, color: colors.error, fontSize: 12 }}
+          >
+            {t("Could not copy table", "तालिका कॉपी नहीं हो सकी")}
+          </Text>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            copied
+              ? t("Table copied", "तालिका कॉपी हुई")
+              : t("Copy table", "तालिका कॉपी करें")
+          }
+          disabled={copy.isPending || copied}
+          onPress={() =>
+            copy.mutate(plain.map((row) => row.join("\t")).join("\n"))
+          }
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 7,
+            minHeight: 44,
+            paddingHorizontal: 5,
+            opacity: pressed ? 0.65 : 1,
+          })}
+        >
+          <Feather
+            name={copied ? "check" : "copy"}
+            size={16}
+            color={copied ? colors.accent : colors.muted}
+          />
+          <Text
+            style={{
+              color: copied ? colors.accent : colors.muted,
+              fontSize: 13,
+              fontWeight: "600",
+            }}
+          >
+            {copied
+              ? t("Copied", "कॉपी हुई")
+              : t("Copy table", "तालिका कॉपी करें")}
+          </Text>
+        </Pressable>
+      </View>
+      {overflow ? (
+        <ScrollView
+          horizontal
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator
+        >
+          {grid}
+        </ScrollView>
+      ) : (
+        grid
+      )}
+    </View>
+  );
+}
+
 export function MarkdownText({
   content,
   plain = false,
@@ -220,46 +418,11 @@ export function MarkdownText({
       {blocks.map((block, index) => {
         if (block.type === "table") {
           return (
-            <ScrollView
-              horizontal
+            <MarkdownTable
               key={index}
-              style={{
-                borderWidth: 1,
-                borderColor: colors.line,
-                borderRadius: 12,
-              }}
-            >
-              <View>
-                {[block.headers, ...block.rows].map((row, rowIndex) => (
-                  <View
-                    key={rowIndex}
-                    style={{
-                      flexDirection: "row",
-                      backgroundColor:
-                        rowIndex === 0 ? colors.surface : colors.card,
-                      borderBottomWidth: 1,
-                      borderColor: colors.line,
-                    }}
-                  >
-                    {block.headers.map((_, column) => (
-                      <Text
-                        key={column}
-                        style={{
-                          width: 160,
-                          padding: 12,
-                          color: colors.text,
-                          fontWeight: rowIndex === 0 ? "700" : "400",
-                          fontSize: 15,
-                          lineHeight: 22,
-                        }}
-                      >
-                        {renderInline(row[column] ?? "", colors)}
-                      </Text>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            </ScrollView>
+              headers={block.headers}
+              rows={block.rows}
+            />
           );
         }
         if (block.type === "code") {
